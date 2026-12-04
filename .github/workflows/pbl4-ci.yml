@@ -83,7 +83,7 @@ jobs:
       - name: Docker disk usage before acceptance (runner only)
         run: docker system df -v
       - name: Real Docker control plane and restart persistence in a new stack
-        run: python scripts/ops/acceptance_docker_ci.py --out target/docker-acceptance
+        run: python scripts/ops/acceptance_docker_ci.py --out target/test-results/docker-acceptance
       - name: Docker disk usage after acceptance (volumes retained)
         if: always()
         run: docker system df -v
@@ -92,5 +92,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: docker-live-acceptance
-          path: target/docker-acceptance/
+          path: target/test-results/docker-acceptance/
           if-no-files-found: error

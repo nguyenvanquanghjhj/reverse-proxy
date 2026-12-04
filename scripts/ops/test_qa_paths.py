@@ -87,7 +87,7 @@ class QaPathsTest(unittest.TestCase):
     def run_output_tool(self, root, code, *, wait=False):
         script = ('import sys, os\nfrom pathlib import Path\n'
                   'sys.path.insert(0,sys.argv[1])\nimport qa_paths\n'
-                  'qa_paths.ROOT=Path(sys.argv[2])\n' + code)
+                  'qa_paths.ROOT=Path(sys.argv[2]).resolve()\n' + code)
         env = {k:v for k,v in os.environ.items() if k != 'PBL4_RESULTS_DIR'}
         command = [sys.executable, '-B', '-c', script, str(ROOT/'scripts'), str(root)]
         if wait:
@@ -137,7 +137,7 @@ class QaPathsTest(unittest.TestCase):
     def test_explicit_result_path_is_never_cleared(self):
         with tempfile.TemporaryDirectory() as temporary:
             existing=Path(temporary)/'saved';existing.mkdir();(existing/'data').write_bytes(b'keep')
-            self.assertEqual(qa_paths.prepare_results(existing,'store'),existing)
+            self.assertEqual(qa_paths.prepare_results(existing,'store'),existing.resolve())
             with self.assertRaises(FileExistsError):existing.mkdir()
             self.assertEqual((existing/'data').read_bytes(),b'keep')
 
