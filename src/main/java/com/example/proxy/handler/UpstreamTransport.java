@@ -203,9 +203,6 @@ public final class UpstreamTransport implements AutoCloseable {
         }
     }
     private record ParsedResponse(Response response,boolean reusable) {}
-    private Response readResponse(InputStream in, String method) throws IOException {
-        return readResponseFramed(in,method).response();
-    }
     private ParsedResponse readResponseFramed(InputStream in, String method) throws IOException {
         HeaderBudget budget = new HeaderBudget(maxHeaderBytes, maxHeaderCount);
         for (int interim = 0; interim < 16; interim++) {

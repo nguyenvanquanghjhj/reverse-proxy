@@ -1,4 +1,4 @@
-"""Isolated loopback research. Writes raw evidence outside the checkout; never uses store tables in public schema."""
+"""Isolated loopback research. Writes results to an explicit QA directory; never uses store tables in public schema."""
 import argparse, concurrent.futures as futures, csv, hashlib, json, math, os
 from pathlib import Path
 import platform, random, secrets, socket, subprocess, sys, threading, time, urllib.request, urllib.error,io
@@ -48,18 +48,20 @@ class Lab:
     def __init__(self,out):
         out=evidence_path(out)
         self.out=out;out.mkdir(parents=True,exist_ok=False)
-        self.children={};self.env=os.environ.copy();self.schema='v6_'+secrets.token_hex(6)
+        self.children={};self.env=os.environ.copy();self.schema='v6_'+secrets.token_hex(6);self.schema_created=False
         self.fault=secrets.token_hex(32);self.logs=[];self.sequence=0
         for port in (18080,*PORTS):runtime.free_port(port)
-        self.env.update(STORE_ENV='test',STORE_ORIGIN=BASE,STORE_ENABLED='true',SHOP_ENABLED='true',
+        self.env.update(STORE_ENV='test',STORE_ORIGIN=BASE,STORE_ENABLED='true',
                         STORE_FAULTS_ENABLED='true',STORE_TEST_FAULT_TOKEN=self.fault,
                         SHOP_FILES_DIR=str(out/'files'))
         self.sql_source=out/'LabSql.java'
         self.sql_source.write_text('''import java.nio.file.*;import java.sql.*;import java.util.*;import com.example.shop.JsonCodec;
 class LabSql {public static void main(String[] a)throws Exception{try(var c=DriverManager.getConnection(System.getenv("SHOP_DB_URL"),System.getenv("SHOP_DB_USER"),System.getenv("SHOP_DB_PASSWORD"));var s=c.createStatement()){
 boolean rows=s.execute(Files.readString(Path.of(a[0])));if(rows){try(var r=s.getResultSet()){var list=new ArrayList<Map<String,Object>>();while(r.next()){var m=new LinkedHashMap<String,Object>();for(int i=1;i<=r.getMetaData().getColumnCount();i++)m.put(r.getMetaData().getColumnLabel(i),r.getObject(i));list.add(m);}System.out.println(JsonCodec.write(list));}}}}}''',encoding='utf-8')
-        self.sql('CREATE SCHEMA '+self.schema)
+        self.sql('CREATE SCHEMA '+self.schema);self.schema_created=True
         self.env['SHOP_DB_URL']+=('&' if '?' in self.env['SHOP_DB_URL'] else '?')+'currentSchema='+self.schema
+        if self.sql('SELECT current_schema() AS name')[0]['name']!=self.schema:
+            raise RuntimeError('JDBC search path does not select the newly created QA schema')
         self.java('com.example.store.StoreAdmin','migrate');self.java('com.example.store.StoreAdmin','seed')
         self.sql('UPDATE st_variants SET stock=100000 WHERE stock>0')
         self.env['STORE_ADMIN_EMAIL']='lab@example.test';self.env['STORE_ADMIN_PASSWORD']=secrets.token_urlsafe(24)
@@ -95,7 +97,7 @@ class LargePdf{public static void main(String[] a)throws Exception{var c=ShopCon
               'source':fingerprint(),'runner_sha256':hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),'git_head':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT).decode().strip(),
               'runtime_sha256':{str(p.relative_to(ROOT/'target/standalone/classes')):hashlib.sha256(p.read_bytes()).hexdigest() for p in (ROOT/'target/standalone/classes').rglob('*') if p.is_file()},
               'transport':'HTTP/1.1 buffered; effective upstream pool settings are in each run properties file; health probes separate',
-              'timeout_seconds':8,'backend_workers':4,'background':'Existing demo state is not changed by this Lab; no benchmark load is scheduled outside owned ports. Windows/IDE background not controlled.'}
+              'timeout_seconds':8,'backend_workers':4,'background':'Application state is not changed by this Lab; no benchmark load is scheduled outside owned ports. Windows/IDE background not controlled.'}
         (out/'environment.json').write_text(json.dumps(meta,indent=2),encoding='utf-8')
     def java(self,*args):
         result=subprocess.run([runtime.java(),'-Dstdout.encoding=UTF-8','-Dstderr.encoding=UTF-8','-cp',runtime.CP,*args],cwd=ROOT,env=self.env,capture_output=True)
@@ -248,6 +250,9 @@ class LargePdf{public static void main(String[] a)throws Exception{var c=ShopCon
     def close(self):
         for name in list(self.children):self.stop(name)
         for log in self.logs:log.close()
+        if self.schema_created:
+            self.sql('DROP SCHEMA '+self.schema+' CASCADE')
+            self.schema_created=False
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--out',type=Path,required=True);p.add_argument('--repeats',type=int,default=3);p.add_argument('--requests',type=int,default=240)
@@ -320,6 +325,6 @@ def main():
         (lab.out/'results.json').write_text(json.dumps(results,indent=2),encoding='utf-8')
     finally:
         if lab and hasattr(lab,'children'):
-            lab.close();(lab.out/'cleanup.json').write_text(json.dumps({'owned_processes_stopped':True,'schema_retained_for_inspection':lab.schema,'tcp_after_stop':tcp_snapshot()}))
+            lab.close();(lab.out/'cleanup.json').write_text(json.dumps({'owned_processes_stopped':True,'qa_schema_removed':not lab.schema_created,'tcp_after_stop':tcp_snapshot()}))
     print('Evidence',args.out,flush=True)
 if __name__=='__main__':main()

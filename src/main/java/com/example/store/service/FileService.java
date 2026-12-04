@@ -40,7 +40,7 @@ public final class FileService {
     }
     /** Operator-only seed asset input; HTTP upload never accepts SVG. */
     public Map<String,Object> add(long product,String kind,String name,byte[] bytes,String mime)throws SQLException,IOException {
-        UUID id=UUID.randomUUID();String key=storage.save(bytes),hash=OrderRequest.sha256(bytes);
+        UUID id=UUID.randomUUID();String key=storage.save(bytes),hash=ContentHash.sha256(bytes);
         // Uncertain commit failures retain an opaque orphan for operator audit; never delete a possibly committed file.
         try{return Sql.transaction(db,c->{if(Sql.one(c,"SELECT id FROM st_products WHERE id=? FOR UPDATE",product)==null)throw Input.missing();
             var count=Sql.one(c,"SELECT count(*) total FROM st_files WHERE product_id=? AND active",product);if(((Number)count.get("total")).intValue()>=24)throw Input.bad("Mỗi sản phẩm có tối đa 24 tệp đang sử dụng.");

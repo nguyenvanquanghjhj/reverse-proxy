@@ -28,7 +28,7 @@ final class RealCatalog {
                 if(!resource.startsWith("/web/store/images/real/")||resource.contains(".."))throw new IllegalArgumentException("Non-local catalog image");
                 byte[] bytes;try(var in=RealCatalog.class.getResourceAsStream(resource)){if(in==null)throw new java.io.IOException("Missing photograph");bytes=in.readNBytes(FileStorage.LIMIT+1);}
                 if(bytes.length==0||bytes.length>FileStorage.LIMIT)throw new IllegalArgumentException("Photograph exceeds storage bound");
-                if(!OrderRequest.sha256(bytes).equals(Input.text(f,"sha256",64,64)))throw new IllegalArgumentException("Photograph does not match verified source manifest");
+                if(!ContentHash.sha256(bytes).equals(Input.text(f,"sha256",64,64)))throw new IllegalArgumentException("Photograph does not match verified source manifest");
                 assets.add(new Asset(Input.text(p,"name",1,80)+" photo "+(position+1),"IMAGE",Input.text(f,"mime",1,32),bytes,position++));
             }
             String name=Input.text(p,"name",1,80);
@@ -109,6 +109,6 @@ final class RealCatalog {
         var keys=new ArrayList<String>();for(var asset:assets)keys.add(storage.save(asset.bytes()));return keys;
     }
     private static void insertFiles(Connection c,long product,List<Asset> assets,List<String> keys)throws SQLException {
-        for(int i=0;i<assets.size();i++){var f=assets.get(i);Sql.update(c,"INSERT INTO st_files(id,product_id,kind,display_name,storage_key,mime,size_bytes,sha256,position) VALUES(?,?,?,?,?,?,?,?,?)",UUID.randomUUID(),product,f.kind(),f.name(),keys.get(i),f.mime(),f.bytes().length,OrderRequest.sha256(f.bytes()),f.position());}
+        for(int i=0;i<assets.size();i++){var f=assets.get(i);Sql.update(c,"INSERT INTO st_files(id,product_id,kind,display_name,storage_key,mime,size_bytes,sha256,position) VALUES(?,?,?,?,?,?,?,?,?)",UUID.randomUUID(),product,f.kind(),f.name(),keys.get(i),f.mime(),f.bytes().length,ContentHash.sha256(f.bytes()),f.position());}
     }
 }

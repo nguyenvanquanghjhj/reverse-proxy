@@ -65,7 +65,7 @@ public final class SharedStorage {
         try(var channel=FileChannel.open(file,READ,NOFOLLOW_LINKS);var in=Channels.newInputStream(channel)) {
             if(channel.size()!=size) throw new IOException("Document size mismatch");
             byte[] bytes=in.readNBytes(limit+1);
-            if(bytes.length!=size || !OrderRequest.sha256(bytes).equals(hash)) throw new IOException("Document checksum mismatch");
+            if(bytes.length!=size || !ContentHash.sha256(bytes).equals(hash)) throw new IOException("Document checksum mismatch");
             return bytes;
         }
     }

@@ -24,7 +24,6 @@ def configure(path):
             if not sep or key not in allowed:raise ValueError('Unsupported configuration key in env file')
             os.environ[key]=value.strip()
     os.environ['STORE_ENABLED']='true'
-    os.environ['SHOP_ENABLED']='true'
     mode=os.environ.setdefault('STORE_ENV','development')
     if mode not in {'development','test','demonstration','deployment'}:raise ValueError('STORE_ENV invalid')
     if mode=='deployment' and not os.environ.get('STORE_ORIGIN','').startswith('https://'):raise ValueError('Deployment requires configured HTTPS STORE_ORIGIN')

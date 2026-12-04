@@ -10,10 +10,10 @@ def package(out):
     directory(out.parent)
     if out.exists():raise ValueError('Không ghi đè gói đã có.')
     build=build_id();paths=[]
-    for folder in ['src','scripts','docs','deploy/lan','target/standalone/classes']:
+    for folder in ['src','scripts','db/migrations','deploy/lan','target/standalone/classes']:
         paths.extend(p for p in (ROOT/folder).rglob('*') if p.is_file() and '__pycache__' not in p.parts and p.suffix not in {'.pyc','.log'})
     paths.extend(ROOT/p for p in ['README.md','pom.xml','config/application.properties','lib/postgresql-42.7.14.jar'])
-    manifest={'build_sha256':build,'scope':'local build; no physical LAN acceptance claimed','files':{}}
+    manifest={'build_sha256':build,'scope':'Windows LAN package','files':{}}
     out.parent.mkdir(parents=True,exist_ok=True)
     with zipfile.ZipFile(out,'x',compression=zipfile.ZIP_DEFLATED) as archive:
         for p in sorted(set(paths)):

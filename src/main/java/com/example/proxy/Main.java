@@ -17,6 +17,8 @@ public class Main {
 
     private static final AppLogger log = AppLogger.of(Main.class);
 
+    // The shutdown hook owns the server lifetime after main returns.
+    @SuppressWarnings("resource")
     public static void main(String[] args) throws Exception {
         com.example.proxy.server.HttpListenerPolicy.installDefaults();
         String configPath = args.length > 0 ? args[0] : "config/application.properties";

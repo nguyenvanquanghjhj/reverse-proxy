@@ -55,7 +55,7 @@ public final class FileStorage {
     public byte[] read(String key,int size,String hash)throws IOException {
         if(size<1||size>LIMIT)throw new IOException("Invalid size");Path file=path(key);if(!Files.isRegularFile(file,NOFOLLOW_LINKS))throw new NoSuchFileException("File missing");
         try(var channel=FileChannel.open(file,StandardOpenOption.READ,NOFOLLOW_LINKS);var in=Channels.newInputStream(channel)){
-            if(channel.size()!=size)throw new IOException("Size mismatch");byte[] bytes=in.readNBytes(LIMIT+1);if(bytes.length!=size||!OrderRequest.sha256(bytes).equals(hash))throw new IOException("Checksum mismatch");return bytes;}
+            if(channel.size()!=size)throw new IOException("Size mismatch");byte[] bytes=in.readNBytes(LIMIT+1);if(bytes.length!=size||!ContentHash.sha256(bytes).equals(hash))throw new IOException("Checksum mismatch");return bytes;}
     }
     public void probe()throws IOException {
         verifyRoot();Path temp=Files.createTempFile(root,".probe-",".tmp");

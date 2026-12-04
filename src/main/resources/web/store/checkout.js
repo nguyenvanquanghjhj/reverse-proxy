@@ -1,5 +1,4 @@
 import {api,ApiError} from './api.js';
-import {consumed} from './cart.js';
 const KEY='moc.checkout.v1',ACCESS='moc.orders.v1';
 let intent=null,corrupt=false;
 try{intent=JSON.parse(sessionStorage.getItem(KEY)||'null');if(intent&&(!intent.key||!intent.body||!['SUBMITTING','UNKNOWN','BUSINESS_ERROR','CONFIRMED'].includes(intent.state)))throw new Error();if(intent?.state==='SUBMITTING')intent.state='UNKNOWN';}catch{intent=null;corrupt=true;}
@@ -20,8 +19,8 @@ export async function submit(body){
   try{order=await api('/orders',{method:'POST',body:next.body,headers:{'Idempotency-Key':next.key}});if(!validOrder(order,next.body))throw new ApiError(0,'INVALID_ORDER','Kết quả đơn chưa đầy đủ.');
     persist({...next,state:'CONFIRMED',order});
   }catch(error){const business=!wasUnknown&&error instanceof ApiError&&error.status>=400&&error.status<500&&error.code!=='IDEMPOTENCY_CONFLICT';persist({...next,state:business?'BUSINESS_ERROR':'UNKNOWN',message:error.message});throw error;}
-  // A local cart/storage failure after confirmation must never turn a committed order into a new intent.
-  try{remember(order.id,next.body.guest_token);consumed(next.body.items);}catch{/* Confirmation retains both the order and access secret. */}
+  // A local storage failure after confirmation must never turn a committed order into a new intent.
+  try{remember(order.id,next.body.guest_token);}catch{/* Confirmation retains both the order and access secret. */}
   return order;
 }
 export function fresh(){try{sessionStorage.removeItem(KEY);}catch{throw new Error('Không thể bắt đầu đơn mới.');}intent=null;corrupt=false;}

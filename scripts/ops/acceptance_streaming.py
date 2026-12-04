@@ -1,6 +1,6 @@
 """Real bounded-heap streaming acceptance in a new PostgreSQL Lab and new files root.
 
-No existing files/databases/processes are modified. Evidence and QA data are retained.
+No existing files/databases/processes are modified. Results are retained; the generated QA schema is removed.
 Requires psutil, the normal Lab dependencies, a private env, and a Java 21 build.
 """
 import argparse
@@ -22,7 +22,7 @@ import psutil
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from lab import Lab,BASE,PORTS,ROOT,fetch,get,runtime,tcp_snapshot
 import store
-from qa_paths import evidence_path, new_evidence_path, release_generated_inputs
+from qa_paths import prepare_results, release_generated_inputs
 
 
 class StreamLab(Lab):
@@ -40,7 +40,7 @@ def main():
     parser.add_argument('--env-file',type=Path,required=True)
     parser.add_argument('--out',type=Path,default=None)
     parser.add_argument('--retain-fixtures',action='store_true',help='Keep reproducible large input files after PASS; failures always retain them')
-    args=parser.parse_args();out=evidence_path(args.out or new_evidence_path('streaming'));out.mkdir(parents=True,exist_ok=False)
+    args=parser.parse_args();out=prepare_results(args.out,'streaming');out.mkdir(parents=True,exist_ok=False)
     store.configure(args.env_file);os.chdir(ROOT)
     public=out/'public-downloads';public.mkdir()
     os.environ['PBL4_LARGE_FILES_ROOT']=str(public)
@@ -235,7 +235,7 @@ def main():
         heap=subprocess.run([str(Path(runtime.java()).with_name('jcmd.exe' if os.name=='nt' else 'jcmd')),str(process.pid),'GC.heap_info'],capture_output=True,check=True)
         (out/'heap.log').write_bytes(heap.stdout+heap.stderr)
         (out/'metrics-final.json').write_text(json.dumps(m,indent=2))
-        (out/'memory.json').write_text(json.dumps({'proxy_max_heap_bytes':64*1048576,'peak_rss_by_file_MiB':peaks,'note':'RSS includes JVM native memory; heap hard bounded by -Xmx64m, smaller than 100/256MiB payloads'},indent=2))
+        (out/'memory.json').write_text(json.dumps({'proxy_max_heap_bytes':64*1048576,'peak_rss_by_file_bytes':peaks,'note':'RSS includes JVM native memory; heap hard bounded by -Xmx64m, smaller than 100/256MiB payloads'},indent=2))
         check(m['streaming']['started']==m['streaming']['completed']+m['streaming']['failed'],'streaming started = completed + failed with zero active')
         check(all(fetch(BASE+'/api/store/products')[0]==200 for _ in range(18)),'18 ordinary catalog GETs succeed with explicit upstream pooling ON')
         m=metrics()
@@ -260,7 +260,7 @@ def main():
                 passed=False;cleanup_error=error
         (out/'transfers.json').write_text(json.dumps(transfers,indent=2))
         (out/'result.json').write_text(json.dumps({'passed':passed,'checks':checks,'scope':'three real JVMs, real PostgreSQL, Windows/Linux loopback; not multi-host LAN',
-            'data_retained':True,'evidence_retained':True,'fixture_inputs_retained':args.retain_fixtures or not passed},indent=2))
+            'qa_schema_removed':not lab.schema_created,'results_retained':True,'fixture_inputs_retained':args.retain_fixtures or not passed},indent=2))
         if cleanup_error:raise cleanup_error
     print('Streaming live acceptance PASS:',len(checks),flush=True)
 

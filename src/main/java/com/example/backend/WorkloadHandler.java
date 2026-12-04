@@ -13,6 +13,8 @@ final class WorkloadHandler {
     record State(int port, int capacity, int active, int queued, int delayMs) { }
     private final Supplier<State> snapshot;
     private final AtomicLong completed;
+    // Observable volatile writes preserve the CPU workload under JIT optimization.
+    @SuppressWarnings("unused")
     private volatile long cpuSink;
     WorkloadHandler(Supplier<State> snapshot, AtomicLong completed) {
         this.snapshot = snapshot; this.completed = completed;
@@ -38,7 +40,7 @@ final class WorkloadHandler {
         exchange.getResponseHeaders().set("X-Backend", "backend-" + state.port());
         exchange.getResponseHeaders().set("X-Request-Method", exchange.getRequestMethod());
         exchange.getResponseHeaders().set("X-Request-Uri", exchange.getRequestURI().toASCIIString());
-        if (path.equals("/workload") || path.equals("/demo")) {
+        if (path.equals("/workload")) {
             exchange.getResponseHeaders().set("Cache-Control", "no-store");
             Runtime runtime = Runtime.getRuntime();
             State view = snapshot.get();

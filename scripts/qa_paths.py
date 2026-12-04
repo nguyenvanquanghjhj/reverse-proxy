@@ -1,28 +1,84 @@
-"""One location policy for local live acceptance; no QA payloads inside the checkout."""
+"""Output locations for isolated QA; application data stays protected."""
 import hashlib
 import json
 import os
+import atexit
 from pathlib import Path
-import uuid
+import shutil
 import stat
 
 ROOT = Path(__file__).resolve().parents[1]
+_output_locks = []
 
 
 def evidence_path(value):
-    path = Path(value).resolve()
+    original = Path(value).absolute()
+    # Reject linked ancestors before resolve() erases their identity.
+    for parent in (original, *original.parents):
+        try:
+            info = parent.lstat()
+        except FileNotFoundError:
+            continue
+        if stat.S_ISLNK(info.st_mode) or getattr(info, 'st_file_attributes', 0) & 0x400:
+            raise ValueError('QA output cannot traverse a link')
+    path = original.resolve()
+    allowed = (ROOT / 'target/test-results', ROOT / 'target/benchmark-results')
     if path == ROOT or ROOT in path.parents:
-        raise ValueError('Live QA output must be outside the checkout, runtime and shared storage')
+        if not any(path == parent or parent in path.parents for parent in allowed):
+            raise ValueError('QA output must be in target/test-results or target/benchmark-results')
     return path
 
 
 def new_evidence_path(label):
     if not label or any(c not in 'abcdefghijklmnopqrstuvwxyz0123456789-' for c in label):
-        raise ValueError('Evidence label must contain lowercase letters, digits or hyphens')
-    parent = Path(os.environ.get('PBL4_EVIDENCE_ROOT', str(ROOT.parent / 'evidence')))
+        raise ValueError('Result label must contain lowercase letters, digits or hyphens')
+    parent = Path(os.environ.get('PBL4_RESULTS_DIR', str(ROOT / 'target/test-results/latest')))
     if not parent.is_absolute():
-        raise ValueError('PBL4_EVIDENCE_ROOT must be absolute')
-    return evidence_path(parent / (label + '-run-' + uuid.uuid4().hex[:12]))
+        raise ValueError('PBL4_RESULTS_DIR must be absolute')
+    return evidence_path(parent / label)
+
+
+def prepare_results(value, label, *, benchmark=False):
+    """Reuse a bounded default output; explicit output paths are never cleared."""
+    if not label or any(c not in 'abcdefghijklmnopqrstuvwxyz0123456789-' for c in label):
+        raise ValueError('Invalid result label')
+    if value is not None:
+        return evidence_path(value)
+    if not benchmark and 'PBL4_RESULTS_DIR' in os.environ:
+        return new_evidence_path(label)
+    group = 'benchmark-results' if benchmark else 'test-results'
+    path = evidence_path(ROOT / 'target' / group / 'latest' / label)
+    lock_path = evidence_path(path.parent / ('.' + label + '.lock'))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle = lock_path.open('a+b')
+    try:
+        if handle.seek(0, os.SEEK_END) == 0:
+            handle.write(b'\0'); handle.flush()
+        handle.seek(0)
+        if os.name == 'nt':
+            import msvcrt
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if path.exists():
+            if not path.is_dir():
+                raise ValueError('Default result location is not a directory')
+            pending = [path]
+            while pending:
+                entry = pending.pop()
+                info = entry.lstat()
+                if stat.S_ISLNK(info.st_mode) or getattr(info, 'st_file_attributes', 0) & 0x400:
+                    raise ValueError('Refusing linked result cleanup path')
+                if stat.S_ISDIR(info.st_mode):
+                    pending.extend(entry.iterdir())
+            shutil.rmtree(path)
+    except BaseException:
+        handle.close()
+        raise
+    _output_locks.append(handle)
+    atexit.register(handle.close)
+    return path
 
 
 def release_generated_inputs(directory, artifacts, recipe):

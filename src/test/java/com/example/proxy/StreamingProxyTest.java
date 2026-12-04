@@ -8,7 +8,6 @@ import java.io.*;
 import java.net.*;
 import java.net.http.*;
 import java.util.*;
-import java.security.*;
 import java.util.concurrent.TimeUnit;
 
 /** True HTTP/1.1 fixture; tests response bytes, partial content and downstream framing.

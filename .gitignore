@@ -1,5 +1,4 @@
 /target/
-/.demo/
 *.class
 /sources.txt
 __pycache__/
@@ -8,8 +7,6 @@ __pycache__/
 .vscode/
 *.iml
 *.log
-# Explicitly reviewed acceptance receipts, separate from all private runtime logs.
-!/docs/evidence/unified/*.log
 /lib/
 /.runtime/
 /.shop/
@@ -25,7 +22,7 @@ __pycache__/
 *.dump
 *.tar.gz
 
-# Local maintenance/acceptance work belongs outside this checkout.
+# Local tools and private QA data.
 /.maintenance/
 /.acceptance/
 /.m2/
@@ -37,3 +34,10 @@ private-*-password.txt
 postgres-data/
 qa-runtime/
 /storage-maintenance-*/
+
+# Test and benchmark output belongs under ignored target/.
+/evidence/
+/qa-screenshots/
+
+# Optional experiment exports are local results, not application source.
+/src/main/resources/web/benchmark-comparison.html

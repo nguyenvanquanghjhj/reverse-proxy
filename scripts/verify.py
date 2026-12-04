@@ -1,14 +1,14 @@
 """Store/proxy acceptance in a new private PostgreSQL schema, separate from the local store."""
 import argparse, concurrent.futures as futures, hashlib, json, os, secrets, sys, time
 from pathlib import Path
-from qa_paths import new_evidence_path
+from qa_paths import prepare_results
 from lab import Lab, BASE, PORTS, fetch, get, ROOT
 import store
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--out',type=Path,default=None)
-    parser.add_argument('--env-file',type=Path,required=True);args=parser.parse_args()
-    args.out=args.out or new_evidence_path('store')
+    parser.add_argument('--env-file',type=Path,required=True);parser.add_argument('--screenshots',action='store_true');args=parser.parse_args()
+    args.out=prepare_results(args.out,'store-browser')
     os.chdir(ROOT);store.configure(args.env_file);lab=None;checks=[]
     def check(value,label):
         checks.append({'check':label,'passed':bool(value)})
@@ -95,7 +95,7 @@ def main():
         time.sleep(.6)
         # Real browser journey and responsive/print evidence from the private dataset.
         from verify_site import verify_browser
-        verify_browser(lab,check,products,ah)
+        verify_browser(lab,check,products,ah,capture=args.screenshots)
         metrics=get(BASE+'/__proxy/metrics');check(metrics['transport']['activeSockets']<=3,'bounded socket count after requests')
         check(metrics['transport']['connected']>0 and metrics['transport']['bytesRead']>0,'real transport instrumentation recorded')
         lab.java('com.example.store.StoreAdmin','audit')

@@ -4,7 +4,6 @@ import com.sun.management.OperatingSystemMXBean;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import com.example.shop.ShopConfig;
-import com.example.shop.LegacyShopApi;
 import com.example.store.StoreApplication;
 import com.example.shop.JsonCodec;
 import java.io.IOException;
@@ -15,10 +14,9 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
 
-/** HTTP host for the store, legacy API compatibility, file service and explicit research workloads. */
+/** HTTP host for Mộc Store, file service and explicit research workloads. */
 public final class BackendApplicationServer implements AutoCloseable {
     private final HttpServer server;
-    private final LegacyShopApi shop;
     private final StoreApplication store;
     private final StoreFaults storeFaults=new StoreFaults();
     private final com.example.proxy.server.BoundedRequestExecutor executor = new com.example.proxy.server.BoundedRequestExecutor(128,10000);
@@ -38,6 +36,8 @@ public final class BackendApplicationServer implements AutoCloseable {
     private volatile boolean healthy = true;
     private volatile int delayMs;
     private volatile double cpuLoad = -1, processCpuCores = -1, serviceTimeMs;
+    // Observable volatile writes preserve the CPU workload under JIT optimization.
+    @SuppressWarnings("unused")
     private volatile long cpuSink;
     private long previousCpuNanos, previousSampleNanos;
 
@@ -48,7 +48,6 @@ public final class BackendApplicationServer implements AutoCloseable {
         this.capacity = capacity; this.delayMs = delayMs; this.cpuBudget = cpuBudget;
         research = new WorkloadHandler(
                 () -> new WorkloadHandler.State(getPort(), this.capacity, active.get(), queued.get(), this.delayMs), completed);
-        shop = ShopConfig.enabled() ? new LegacyShopApi(ShopConfig.environment()) : null;
         store = StoreApplication.enabled() ? new StoreApplication(ShopConfig.environment()) : null;
         workers = new Semaphore(capacity, true);
         admission = new RequestAdmission(capacity * 8); // Executing plus waiting; reject excess immediately.
@@ -183,8 +182,7 @@ public final class BackendApplicationServer implements AutoCloseable {
             }
             if (path.startsWith("/api/") || path.equals("/shop") || path.startsWith("/shop/")) {
                 exchange.getResponseHeaders().set("X-Backend", "backend-" + getPort());
-                if (shop == null) respond(exchange, 503, "Shop disabled; enable SHOP_ENABLED and configure PostgreSQL", "text/plain");
-                else shop.handle(exchange);
+                respond(exchange, 404, "Not found", "text/plain");
                 completed.incrementAndGet();
                 return;
             }

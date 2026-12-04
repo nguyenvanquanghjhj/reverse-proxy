@@ -20,7 +20,7 @@ HERE=Path(__file__).resolve().parent
 sys.path.insert(0,str(HERE.parent))
 from lab import Lab, BASE, PORTS, fetch, get, ROOT, runtime
 import store
-from qa_paths import evidence_path, new_evidence_path
+from qa_paths import prepare_results
 
 
 class AcceptanceLab(Lab):
@@ -45,7 +45,7 @@ def main():
     parser.add_argument('--env-file',type=Path,required=True)
     parser.add_argument('--out',type=Path,default=None)
     args=parser.parse_args()
-    args.out=evidence_path(args.out or new_evidence_path('operational'))
+    args.out=prepare_results(args.out,'operational')
     os.chdir(ROOT)
     store.configure(args.env_file)
     os.environ['SHOP_DB_POOL_ENABLED']='true'
@@ -79,10 +79,13 @@ def main():
             evidence['jdbc'].append(json.loads(result.stdout))
 
         status,body,headers=fetch(BASE+'/store/assets/app.js')
-        etag=next(v for k,v in headers.items() if k.lower()=='etag')
-        status304,body304,headers304=fetch(BASE+'/store/assets/app.js',headers={'If-None-Match':etag})
-        check(status==200 and status304==304 and not body304,'ETag conditional GET returns 304 without body through proxy')
-        check(etag=='"'+hashlib.sha256(body).hexdigest()+'"','ETag equals actual JavaScript SHA-256')
+        condition='*'
+        status304,body304,headers304=fetch(BASE+'/store/assets/app.js',headers={'If-None-Match':condition})
+        check(status==200 and status304==304 and not body304,'wildcard conditional GET returns 304 without body through proxy')
+        check(not any(k.lower()=='etag' for k in headers),'Store asset does not advertise entity-tag validation')
+        entity_status,entity_body,_=fetch(BASE+'/store/assets/app.js',headers={'If-None-Match':'"unsupported-qa-tag"'})
+        check(entity_status==200 and entity_body==body,'unsupported entity-tag leaves the existing representation unchanged')
+        check(fetch(BASE+'/store/assets/missing-qa.js',headers={'If-None-Match':'*'})[0]==404,'wildcard does not convert a missing asset to 304')
         for path in ('/shop','/api/store/products','/api/store/session'):
             code,_,h=fetch(BASE+path)
             check(code==200 and next(v for k,v in h.items() if k.lower()=='cache-control')=='no-store'
@@ -91,11 +94,11 @@ def main():
         with sync_playwright() as playwright:
             browser=playwright.chromium.launch(channel='msedge',headless=True)
             page=browser.new_page();page.goto(BASE+'/shop')
-            observed=page.evaluate('''async (etag)=>{let r=await fetch('/store/assets/app.js',
-                {cache:'no-store',headers:{'If-None-Match':etag}});return {status:r.status,bytes:(await r.arrayBuffer()).byteLength}}''',etag)
+            observed=page.evaluate('''async (condition)=>{let r=await fetch('/store/assets/app.js',
+                {cache:'no-store',headers:{'If-None-Match':condition}});return {status:r.status,bytes:(await r.arrayBuffer()).byteLength}}''',condition)
             check(observed=={'status':304,'bytes':0},'real Edge fetch observes conditional 304 without body')
             browser.close()
-        evidence['etag']={'etag':etag,'sha256':hashlib.sha256(body).hexdigest(),'browser':observed}
+        evidence['conditional_assets']={'if_none_match':condition,'etag_emitted':False,'sha256':hashlib.sha256(body).hexdigest(),'browser':observed}
 
         b2_pid=lab.children['19002'].pid
         database_fault(19002,True)
@@ -170,10 +173,7 @@ def main():
         if lab is not None:
             lab.close()
             if hasattr(lab,'env') and hasattr(lab,'schema'):
-                # Separate private env for coherent offline backup; no production credentials copied.
-                (lab.out/'private-backup.env').write_text(''.join(k+'='+lab.env[k]+'\n' for k in
-                    ('SHOP_DB_URL','SHOP_DB_USER','SHOP_DB_PASSWORD','SHOP_FILES_DIR','SHOP_DB_MAX_CONNECTIONS')),encoding='utf-8')
-                (lab.out/'result.json').write_text(json.dumps({'passed':success,'checks':checks,'evidence':evidence,'schema':lab.schema},indent=2),encoding='utf-8')
+                (lab.out/'result.json').write_text(json.dumps({'passed':success,'checks':checks,'evidence':evidence,'qa_schema_removed':not lab.schema_created},indent=2),encoding='utf-8')
     print('Operational acceptance PASS:',len(checks))
 
 

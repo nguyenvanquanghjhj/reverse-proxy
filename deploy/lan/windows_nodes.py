@@ -42,14 +42,14 @@ def directory(raw):
 def read_env(path):
     allowed = {'SHOP_DB_URL', 'SHOP_DB_USER', 'SHOP_DB_PASSWORD', 'SHOP_FILES_DIR', 'SHOP_MAX_PDF_BYTES',
                'SHOP_DB_MAX_CONNECTIONS', 'SHOP_DB_POOL_ENABLED', 'PBL4_PROBE_TOKEN', 'PBL4_CONTROL_TOKEN',
-               'STORE_ORIGIN', 'STORE_ENV', 'STORE_ADMIN_EMAIL', 'STORE_ENABLED', 'SHOP_ENABLED'}
+               'STORE_ORIGIN', 'STORE_ENV', 'STORE_ADMIN_EMAIL', 'STORE_ENABLED'}
     result = {}
     for line in path.read_text(encoding='utf-8-sig').splitlines():
         if not line.strip() or line.lstrip().startswith('#'):
             continue
         key, sep, value = line.partition('=')
         if not sep or key not in allowed:
-            raise ValueError('Tệp env có khóa không được hỗ trợ; không in nội dung để bảo vệ thông tin riêng.')
+            raise ValueError('Tệp env chứa khóa không được hỗ trợ.')
         result[key] = value.strip()
     return result
 
@@ -97,8 +97,8 @@ def configure(args):
     token = token or env.get('PBL4_PROBE_TOKEN') or getpass.getpass('Probe token dùng chung (32+ ký tự, không hiển thị): ')
     if len(token) < 32 or any(c.isspace() for c in token):
         raise ValueError('Probe token cần từ 32 ký tự, không có khoảng trắng.')
-    env.update(SHOP_FILES_DIR=str(storage), PBL4_PROBE_TOKEN=token, STORE_ENABLED='true', SHOP_ENABLED='true',
-               STORE_ORIGIN=f'http://{hosts[0]}:8080', STORE_ENV='demonstration')
+    env.update(SHOP_FILES_DIR=str(storage), PBL4_PROBE_TOKEN=token, STORE_ENABLED='true',
+               STORE_ORIGIN=f'http://{hosts[0]}:8080', STORE_ENV='development')
     env.setdefault('SHOP_DB_POOL_ENABLED', 'false')
     # Store runtime keys here, not in Java command lines or Git-tracked configuration.
     out.mkdir(parents=True, exist_ok=True)
@@ -112,7 +112,7 @@ def configure(args):
         with (out/'proxy.properties').open('a', encoding='utf-8') as stream:
             stream.write('\nproxy.management.enabled=true\nproxy.management.port=9090\n')
     config = {'role':args.role, 'hosts':hosts, 'storage_id':storage_id, 'pg_data':str(args.pg_data.resolve()) if args.pg_data else None,
-              'strategy':'ADAPTIVE', 'scope':'Prepared three physical Windows nodes; NOT physical acceptance evidence'}
+              'strategy':'ADAPTIVE', 'scope':'Windows LAN configuration'}
     (out/'node.json').write_text(json.dumps(config, indent=2), encoding='utf-8')
     print(f'Created configuration {args.role}: {out}. Existing .env.store, firewall, pg_hba and SMB permissions are unchanged.')
 
@@ -123,7 +123,7 @@ def load(path):
     validate_hosts(config['hosts'])
     if config['role'] not in {'MAIN','BACKEND2','BACKEND3'}:raise ValueError('Vai trò không hợp lệ.')
     env = read_env(out/'node.env')
-    env.update(STORE_ENABLED='true', SHOP_ENABLED='true', PBL4_BACKEND_BIND_HOST='0.0.0.0', PBL4_RUNTIME_DIR=str(out/'runtime'))
+    env.update(STORE_ENABLED='true',  PBL4_BACKEND_BIND_HOST='0.0.0.0', PBL4_RUNTIME_DIR=str(out/'runtime'))
     os.environ.update(env)
     import app_runtime as runtime
     runtime.RUNTIME=out/'runtime';runtime.STATE=runtime.RUNTIME/'processes.json'
@@ -263,7 +263,7 @@ def stop(out,config,env,runtime,stop_pg):
         if not record.get('birth') or runtime.creation(record['pid'])!=record['birth']:
             raise ValueError('Danh tính PostgreSQL đã đổi; không dừng tiến trình khác.')
         postgres(config,False);owned.unlink()
-    print('Đã dừng đúng các JVM được quản lý. Dữ liệu và kho tệp giữ nguyên.')
+    print('Đã dừng các tiến trình của node.')
 
 
 def main(argv=None):
@@ -289,7 +289,9 @@ def main(argv=None):
 
 
 if __name__=='__main__':
+    sys.stdout.reconfigure(encoding='utf-8')
+    sys.stderr.reconfigure(encoding='utf-8')
     try:main()
     except (ValueError,OSError,RuntimeError,subprocess.SubprocessError) as error:
-        print('LAN BLOCKED: '+(str(error) if isinstance(error,(ValueError,RuntimeError)) else type(error).__name__)+'. Xem deploy/lan/README.md.',file=sys.stderr)
+        print('LAN BLOCKED: '+(str(error) if isinstance(error,(ValueError,RuntimeError)) else type(error).__name__)+'. Xem README.md hoặc dùng --help.',file=sys.stderr)
         raise SystemExit(2)

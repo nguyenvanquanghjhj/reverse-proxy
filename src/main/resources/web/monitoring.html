@@ -53,11 +53,11 @@ footer{margin-top:28px;display:flex;gap:12px;flex-wrap:wrap;align-items:center;c
 <section class="card"><div class="sec"><h2>Sự cố và phục hồi</h2><span class="sub">80 thay đổi gần nhất · cập nhật 2 giây/lần trong tab này</span></div><ul id="failure-timeline" class="timeline"><li>Chưa ghi nhận thay đổi kể từ khi mở trang.</li></ul></section>
 <section class="card"><div class="sec"><h2 id="decision-title">Quyết định Adaptive</h2></div><div class="decide">
 <details><summary>Công thức Adaptive</summary><p>Điểm = ECT × hệ số phạt. ECT = thời gian chờ suất xử lý + thời gian dịch vụ dự báo.</p></details>
-<div class="acts"><button id="decision-send" class="primary">Gửi yêu cầu thử</button><button id="decision-freeze">Giữ ảnh chụp hiện tại</button></div>
+<div class="acts"><button id="decision-send" class="primary">Gửi yêu cầu thử</button><button id="decision-freeze">Giữ quyết định này</button></div>
 <p id="decision-request">Chưa gửi yêu cầu thử.</p>
 <p id="decision-note">Đang đọc…</p><div class="pick"><span id="decision-selection">—</span><span id="decision-explanation"></span></div><p id="decision-formula"></p>
 <div class="tw"><table><thead><tr><th>Máy chủ</th><th>Điều kiện</th><th>Dịch vụ (ms)</th><th>Chờ (ms)</th><th>ECT (ms)</th><th>Hệ số phạt</th><th>Điểm (ms)</th></tr></thead><tbody id="candidates"></tbody></table></div>
-<p class="sub">Quyết định gần nhất; chưa liên kết với mã yêu cầu.</p>
+<p class="sub">Bảng hiển thị quyết định mới nhất của proxy, có thể thuộc yêu cầu khác.</p>
 <details class="raw"><summary>JSON trace nguyên bản</summary><pre id="decision-json">—</pre></details></div></section>
 <section class="card"><div class="sec"><h2>So sánh thí nghiệm · dữ liệu đã lưu</h2></div>%BENCHMARK_COMPARISON%</section>
 </main>
@@ -66,7 +66,7 @@ const el=id=>document.getElementById(id), number=v=>typeof v==='number'&&Number.
 const strategy=v=>({ROUND_ROBIN:'Luân phiên',LEAST_CONNECTIONS:'Ít kết nối nhất',ADAPTIVE:'Thích nghi'}[v]||'Chưa biết');
 const state=v=>({UP:'Hoạt động',DOWN:'Không khả dụng',DRAINING:'Đang rút tải',WARMING:'Tăng tải dần',CLOSED:'Đóng',OPEN:'Mở',HALF_OPEN:'Thử phục hồi'}[v]||'Chưa biết');
 const reasons={MINIMUM_SCORE:'Điểm thấp nhất',EXPLORATION:'Thăm dò',DRAINING:'Đang rút tải',MAX_INFLIGHT:'Hết giới hạn yêu cầu',NO_ELIGIBLE_BACKEND:'Không còn máy chủ hợp lệ',ELIGIBLE:'Đủ điều kiện',DOWN:'Không khả dụng',INFLIGHT_LIMIT:'Hết suất giữ chỗ',CIRCUIT_UNAVAILABLE:'Circuit Breaker chưa cho phép',WORK_BUDGET:'Vượt ngân sách công việc',RELEARNING_PROBE:'Thử học lại'};
-const explanations={MINIMUM_SCORE:'Chọn điểm ECT × hệ số phạt nhỏ nhất trong tập đủ điều kiện. Nếu hòa, ưu tiên lần chọn cũ nhất rồi thứ tự cấu hình.',EXPLORATION:'Đang thăm dò máy chủ lâu nhất chưa được chọn trong tập hợp lệ. Có thể chọn điểm cao hơn; đây không phải lựa chọn minimum score.',DRAINING:'Proxy đang dừng nhận việc: không cấp lease mới.',MAX_INFLIGHT:'Đã chạm giới hạn in-flight toàn proxy: không cấp lease mới.',NO_ELIGIBLE_BACKEND:'Không còn ứng viên qua bộ lọc health, circuit, in-flight và work budget. Không giữ chỗ backend; xem lý do loại từng máy chủ bên dưới.'};
+const explanations={MINIMUM_SCORE:'Chọn điểm ECT × hệ số phạt nhỏ nhất trong tập đủ điều kiện. Nếu hòa, ưu tiên lần chọn cũ nhất rồi thứ tự cấu hình.',EXPLORATION:'Thăm dò máy chủ lâu nhất chưa được chọn trong tập hợp lệ; điểm có thể cao hơn ứng viên khác.',DRAINING:'Proxy đang dừng nhận việc: không cấp lease mới.',MAX_INFLIGHT:'Đã chạm giới hạn in-flight toàn proxy: không cấp lease mới.',NO_ELIGIBLE_BACKEND:'Không còn ứng viên qua bộ lọc health, circuit, in-flight và work budget. Không giữ chỗ backend; xem lý do loại từng máy chủ bên dưới.'};
 const series=[];
 function spark(){const svg=el('spark');svg.replaceChildren();if(series.length<2)return;const max=Math.max(...series,1),step=200/39,pts=series.map((v,i)=>[(i+40-series.length)*step,32-(v/max)*30]);
   const ns='http://www.w3.org/2000/svg',line=pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' '),area=document.createElementNS(ns,'path'),ln=document.createElementNS(ns,'path');
@@ -134,12 +134,12 @@ function render(m,now){
   el('updated').textContent=new Date().toLocaleTimeString('vi-VN');
 }
 function clearDecision(note){el('candidates').replaceChildren();el('decision-note').textContent=note;el('decision-selection').textContent='—';el('decision-explanation').textContent='';el('decision-formula').textContent='';el('decision-json').textContent='—';lastDecision=null;}
-function freeze(value){decisionFrozen=value;el('decision-freeze').textContent=value?'Theo dõi quyết định mới':'Giữ ảnh chụp hiện tại';if(lastDecision)decision(lastDecision);}
+function freeze(value){decisionFrozen=value;el('decision-freeze').textContent=value?'Tiếp tục cập nhật':'Giữ quyết định này';if(lastDecision)decision(lastDecision);}
 function decision(d){clearDecision('');lastDecision=d;
   if(!d.enabled){el('decision-note').textContent='Chưa bật trace Adaptive. Cần ADAPTIVE và adaptive.decision-trace.enabled=true; xem hướng dẫn vận hành.';return;}
   if(!d.lastDecision){el('decision-note').textContent='Chưa có quyết định; hãy gửi yêu cầu qua proxy.';return;}
   const x=d.lastDecision;if(!Array.isArray(x.candidates))throw new Error('Trace không đúng định dạng');
-  el('decision-note').textContent=(decisionFrozen?'Ảnh chụp đã giữ':'Quyết định gần nhất')+' · Lần '+x.sequence+' · '+x.route+' / '+x.units+' đơn vị · Ngân sách '+number(x.budgetMs)+' ms · '+x.reason;
+  el('decision-note').textContent=(decisionFrozen?'Đã giữ quyết định':'Quyết định gần nhất')+' · Lần '+x.sequence+' · '+x.route+' / '+x.units+' đơn vị · Ngân sách '+number(x.budgetMs)+' ms · '+x.reason;
   el('decision-selection').textContent=x.selectedBackend?'Chọn '+x.selectedBackend:'Không giữ chỗ backend';
   el('decision-explanation').textContent=explanations[x.reason]||'Lý do chưa được nhận diện; xem JSON trace nguyên bản.';
   const chosen=x.candidates.find(c=>c.backend===x.selectedBackend);
@@ -150,7 +150,7 @@ function decision(d){clearDecision('');lastDecision=d;
 }
 let strategyRevision=0,observedStrategy=null;
 async function poll(){if(busy)return;busy=true;const revision=strategyRevision;try{const m=await read('/__proxy/metrics');if(revision!==strategyRevision)return;
-  if(observedStrategy!==m.strategy){observedStrategy=m.strategy;clearDecision('Chưa có ảnh chụp cho thuật toán mới.');freeze(false);}
+  if(observedStrategy!==m.strategy){observedStrategy=m.strategy;clearDecision('Đang đọc quyết định của thuật toán mới.');freeze(false);}
   render(m,performance.now());lastSuccess=performance.now();connection('Đã kết nối',true);
   if(!decisionFrozen)try{const snapshot=await read('/__proxy/decision');if(!decisionFrozen&&revision===strategyRevision)decision(snapshot);}catch(e){if(!decisionFrozen&&revision===strategyRevision)clearDecision('Không đọc được quyết định: '+e.message);}
 }catch(e){previous=null;el('rps').textContent='—';connection('Mất kết nối — dữ liệu hiển thị đã cũ. '+e.message,false);}finally{busy=false;}}
@@ -160,7 +160,7 @@ let changingStrategy=false;
 el('cycle-strategy').addEventListener('click',async()=>{if(changingStrategy)return;changingStrategy=true;el('cycle-strategy').disabled=true;
   try{const response=await fetch('/__proxy/strategy',{method:'POST',cache:'no-store',headers:{'X-Proxy-Action':'cycle-strategy'},signal:AbortSignal.timeout(3500)});
     const result=await response.json();if(!response.ok)throw new Error(result.error||'HTTP '+response.status);
-    strategyRevision++;observedStrategy=result.strategy;previous=null;clearDecision('Đã đổi thuật toán; đang đọc ảnh chụp mới.');freeze(false);
+    strategyRevision++;observedStrategy=result.strategy;previous=null;clearDecision('Đã đổi thuật toán; đang cập nhật quyết định.');freeze(false);
     el('strategy').textContent=strategy(result.strategy);connection('Đã đổi thuật toán: '+strategy(result.strategy),true);await poll();
   }catch(e){connection('Không đổi được thuật toán: '+e.message,false);}
   finally{changingStrategy=false;el('cycle-strategy').disabled=false;}});
@@ -170,8 +170,8 @@ if(el('decision-send').disabled)el('decision-request').textContent='Listener qu�
 el('decision-send').addEventListener('click',async()=>{if(sending)return;sending=true;el('decision-send').disabled=true;freeze(true);
   try{const response=await fetch('/work?cost=2',{cache:'no-store',signal:AbortSignal.timeout(8000),headers:{'X-Request-Id':'explorer-'+crypto.randomUUID()}});await response.text();
     const d=await read('/__proxy/decision');decision(d);const backend=response.headers.get('X-Proxy-Backend');
-    el('decision-request').textContent='GET /work?cost=2 → HTTP '+response.status+' · X-Request-Id: '+(response.headers.get('X-Request-Id')||'—')+' · Backend: '+(backend||'Không có')+'. Ảnh chụp được đọc sau phản hồi, chưa đối chiếu theo mã yêu cầu.';
-  }catch(e){clearDecision('Không lấy được ảnh chụp mới: '+e.message);el('decision-request').textContent='Yêu cầu thử hoặc đọc trace thất bại; không suy ra lựa chọn từ ảnh cũ.';}
+    el('decision-request').textContent='GET /work?cost=2 → HTTP '+response.status+' · X-Request-Id: '+(response.headers.get('X-Request-Id')||'—')+' · Backend: '+(backend||'Không có')+'.';
+  }catch(e){clearDecision('Không đọc được quyết định: '+e.message);el('decision-request').textContent='Chưa đọc được quyết định mới. Hãy gửi lại yêu cầu thử.';}
   finally{sending=false;el('decision-send').disabled=false;}});
 setInterval(()=>{if(lastSuccess&&performance.now()-lastSuccess>6000){previous=null;el('rps').textContent='—';connection('Dữ liệu đã cũ — chưa nhận được cập nhật quá 6 giây',false);}},1000);
 </script></body></html>

@@ -26,6 +26,6 @@ public final class Passwords {
             &&MessageDigest.isEqual(derive(password,HexFormat.of().parseHex(p[2])),HexFormat.of().parseHex(p[3]));}
         catch(IllegalArgumentException e){return false;}
     }
-    public static String sha(String text){return com.example.shop.OrderRequest.sha256(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));}
+    public static String sha(String text){return com.example.shop.ContentHash.sha256(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));}
     public static boolean equal(String a,String b){return a!=null&&b!=null&&MessageDigest.isEqual(a.getBytes(java.nio.charset.StandardCharsets.UTF_8),b.getBytes(java.nio.charset.StandardCharsets.UTF_8));}
 }

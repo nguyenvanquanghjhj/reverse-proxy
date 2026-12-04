@@ -1,6 +1,5 @@
 name: pbl4-stack
 x-store-env: &store-env
-  SHOP_ENABLED: 'true'
   STORE_ENABLED: 'true'
   SHOP_DB_URL: jdbc:postgresql://postgres:5432/pbl4
   SHOP_DB_USER: pbl4
@@ -9,7 +8,7 @@ x-store-env: &store-env
   SHOP_DB_MAX_CONNECTIONS: '8'
   SHOP_DB_POOL_ENABLED: 'true'
   SHOP_MAX_PDF_BYTES: '262144'
-  STORE_ENV: demonstration
+  STORE_ENV: development
   STORE_ORIGIN: http://127.0.0.1:8080
   PBL4_BACKEND_BIND_HOST: 0.0.0.0
   PBL4_LARGE_FILES_ROOT: /data/files/public-downloads

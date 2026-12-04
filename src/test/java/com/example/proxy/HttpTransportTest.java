@@ -68,19 +68,14 @@ public final class HttpTransportTest {
              HttpClient client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build()) {
             backend.start();
             String direct = "http://127.0.0.1:" + backend.getPort();
-            var page = get(client, direct + "/demo");
-            check(page.statusCode() == 200 && page.headers().firstValue("Content-Type").orElse("").contains("text/html"), "demo returns HTML");
-            check(page.headers().firstValue("Cache-Control").orElse("").equals("no-store"), "demo bypasses browser cache");
+            var page = get(client, direct + "/workload");
+            check(page.statusCode() == 200 && page.headers().firstValue("Content-Type").orElse("").contains("text/html"), "workload returns HTML");
+            check(page.headers().firstValue("Cache-Control").orElse("").equals("no-store"), "workload bypasses browser cache");
             check(page.body().contains("data-backend=\"" + backend.getPort() + "\"") && page.body().contains(Long.toString(ProcessHandle.current().pid())), "HTML contains real port and PID");
             check(page.body().contains("data-via-proxy=\"false\"") && !page.body().contains("@@"), "direct page renders all placeholders");
             var console = get(client, direct + "/workload");
             check(console.statusCode() == 200 && console.body().contains("href=\"/workload\"")
                     && console.body().contains("id=\"batch-send\""), "canonical workload console retains interactive research controls");
-            try (var compatibility = new com.example.backend.DemoBackendServer(0, 2, 0, 0, 2)) {
-                compatibility.start();
-                check(get(client, "http://127.0.0.1:" + compatibility.getPort() + "/demo").statusCode() == 200,
-                        "saved experiments retain the old backend constructor and route");
-            }
             check(!page.body().contains("Ảnh chụp khi tải trang") && !page.body().contains("Thông tin ảnh chụp của trang")
                     && !page.body().contains("Một lần bấm gửi 300 yêu cầu GET thật"), "removed confusing snapshot and batch copy");
             var backendMetrics = get(client, direct + "/metrics");
@@ -109,7 +104,7 @@ public final class HttpTransportTest {
                 while (!proxy.getDispatcher().snapshots().getFirst().runtimeInfo().available() && System.nanoTime() < telemetryUntil) Thread.sleep(10);
                 check(proxy.getDispatcher().snapshots().getFirst().runtimeInfo().available(), "health polling captures backend PID and runtime stats");
                 long before = proxy.getDispatcher().snapshots().getFirst().dispatched();
-                String address = "http://127.0.0.1:" + proxy.getPort() + "/demo";
+                String address = "http://127.0.0.1:" + proxy.getPort() + "/workload";
                 var forwarded = get(client, address);
                 check(forwarded.statusCode() == 200 && forwarded.body().contains("data-via-proxy=\"true\""), "HTML forwarded through real proxy");
                 check(forwarded.body().contains("id=\"batch-send\"") && forwarded.body().contains("/compute?cost=8"), "proxy demo exposes the mixed browser batch button");
@@ -161,7 +156,7 @@ public final class HttpTransportTest {
                 check(get(client, base + "/download?sizeKiB=769").statusCode() == 400, "oversized demo download rejected");
             }
             get(client, direct + "/control?healthy=false");
-            check(get(client, direct + "/demo").statusCode() == 503, "demo respects actual backend health and admission path");
+            check(get(client, direct + "/workload").statusCode() == 503, "workload respects actual backend health and admission path");
         }
     }
     private static void deadline() throws Exception {
@@ -234,8 +229,10 @@ public final class HttpTransportTest {
                 try (Socket clientSocket = new Socket("127.0.0.1", proxy.getPort())) {
                     clientSocket.setSoTimeout(2000);
                     clientSocket.getOutputStream().write(bytes(requestLine + "\r\nHost: localhost\r\nConnection: close\r\n\r\n"));
-                    String statusLine = new BufferedReader(new InputStreamReader(clientSocket.getInputStream(), StandardCharsets.ISO_8859_1)).readLine();
-                    check(statusLine != null && statusLine.contains(" 400 "), "malformed client input is a 400: " + statusLine);
+                    try (var reader = new BufferedReader(new InputStreamReader(clientSocket.getInputStream(), StandardCharsets.ISO_8859_1))) {
+                        String statusLine = reader.readLine();
+                        check(statusLine != null && statusLine.contains(" 400 "), "malformed client input is a 400: " + statusLine);
+                    }
                 }
             }
             var afterRejected = proxy.getDispatcher().snapshots().getFirst();

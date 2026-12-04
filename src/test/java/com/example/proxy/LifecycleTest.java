@@ -129,7 +129,7 @@ public final class LifecycleTest {
     }
     private static void invalidTimeouts() {
         for (int value : new int[]{0,-1}) {
-            try { new UpstreamTransport(value,100,100,100,1024); throw new AssertionError("invalid transport timeout accepted"); }
+            try (var invalid = new UpstreamTransport(value,100,100,100,1024)) { throw new AssertionError("invalid transport timeout accepted"); }
             catch (IllegalArgumentException expected) { }
             for (String key : List.of("proxy.connect.timeout.ms","proxy.read.timeout.ms","proxy.request.timeout.ms","healthcheck.timeout.ms","proxy.max.handler.tasks")) {
                 Properties p=new Properties(); p.setProperty(key,Integer.toString(value));

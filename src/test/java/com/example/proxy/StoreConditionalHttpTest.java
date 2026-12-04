@@ -133,6 +133,8 @@ public final class StoreConditionalHttpTest {
             System.out.println("StoreConditionalHttpTest PASS: direct and proxied GET/HEAD, existing/missing assets, private routes unchanged");
         } finally {
             backend.stop(0); executor.close(); DriverManager.deregisterDriver(driver);
+            Files.deleteIfExists(files.resolve("store"));
+            Files.deleteIfExists(files);
         }
     }
 }

@@ -10,6 +10,8 @@ import sys
 import urllib.request
 import urllib.error
 import docker_operator
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from qa_paths import prepare_results
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -47,7 +49,7 @@ def git_head(root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT)
-    parser.add_argument("--out", type=Path, default=ROOT.parent / "pbl4-operations")
+    parser.add_argument("--out", type=Path, default=None)
     parser.add_argument("--proxy-port", type=int, default=8080)
     parser.add_argument("--compose-file", type=Path,
                         help="Read protected metrics via docker compose exec")
@@ -56,7 +58,8 @@ def main():
     if not 1 <= a.proxy_port <= 65535 or any(not 1 <= p <= 65535 for p in a.backend_ports):
         parser.error("Invalid port")
     root = a.root.resolve()
-    a.out.mkdir(parents=True, exist_ok=True)
+    a.out=prepare_results(a.out,'health')
+    a.out.mkdir(parents=True, exist_ok=False)
     origin = f"http://127.0.0.1:{a.proxy_port}"
     if a.compose_file:
         try:
@@ -77,7 +80,7 @@ def main():
     result = {"created_at_utc": datetime.now(timezone.utc).isoformat(),
               "scope": "only fixed loopback endpoints and tracked SOURCE hashes; no DB rows/credentials",
               "git_head": git_head(root), "source_sha256": hash_source(root), "runtime": runtime}
-    filename = a.out / ("diagnostics-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ") + ".json")
+    filename = a.out / 'diagnostics.json'
     filename.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print("Wrote", filename)
     failed = [key for key, val in runtime.items() if val.get("http") != 200]

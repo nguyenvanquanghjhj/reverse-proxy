@@ -107,20 +107,25 @@ def save(data):
 
 @functools.cache
 def java():
-    executable = shutil.which('java')
-    if not executable:
-        raise RuntimeError('JDK 21 required')
-    result = subprocess.run([executable, '--version'], capture_output=True, text=True, check=True)
-    if ' 21.' not in result.stdout:
-        raise RuntimeError('Put JDK 21 first on PATH')
-    return executable
+    candidates = []
+    if os.environ.get('JAVA_HOME'):
+        candidates.append(Path(os.environ['JAVA_HOME']) / 'bin' / ('java.exe' if os.name == 'nt' else 'java'))
+    on_path = shutil.which('java')
+    if on_path: candidates.append(Path(on_path))
+    candidates.extend(sorted((ROOT.parent/'tools/jdk21').glob('*/bin/java.exe')))
+    for executable in candidates:
+        if executable.is_file():
+            result = subprocess.run([str(executable), '--version'], capture_output=True, text=True)
+            if result.returncode == 0 and ' 21.' in result.stdout:
+                return str(executable)
+    raise RuntimeError('JDK 21 required. Set JAVA_HOME or install tools/jdk21.')
 
 def run_admin(command, *args):
-    subprocess.run([java(), '-cp', CP, 'com.example.shop.ShopAdmin', command, *args], cwd=ROOT, check=True)
+    subprocess.run([java(), '-cp', CP, 'com.example.store.StoreAdmin', command, *args], cwd=ROOT, check=True)
 
 def check():
     java()
-    if not (ROOT / 'target/standalone/classes/com/example/shop/ShopHandler.class').exists():
+    if not (ROOT / 'target/standalone/classes/com/example/store/StoreApplication.class').exists():
         raise RuntimeError('Build first: scripts/build.ps1')
     if not (ROOT / 'lib/postgresql-42.7.14.jar').exists():
         raise RuntimeError('Prepare dependencies first: python scripts/prepare_runtime.py')
@@ -136,11 +141,15 @@ def free_port(port):
 
 def launch(name, args, data):
     env = os.environ.copy()
-    env['SHOP_ENABLED'] = 'true'
     env.setdefault('SHOP_FILES_DIR', str(ROOT / 'shared-files'))
     RUNTIME.mkdir(exist_ok=True)
-    with (RUNTIME / (name + '.log')).open('ab') as log:
-        process = subprocess.Popen([java(), '-Dpbl4.shop.owner=' + str(RUNTIME), '-cp', CP, *args], cwd=ROOT, env=env,
+    log_path = RUNTIME / (name + '.log')
+    if log_path.exists() and log_path.stat().st_size >= 2 * 1024 * 1024:
+        # Rotate only this owned service log, retaining one bounded previous file.
+        log_path.replace(log_path.with_suffix('.log.1'))
+    with log_path.open('ab') as log:
+        process = subprocess.Popen([java(), '-Dpbl4.shop.owner=' + str(RUNTIME),
+                                    '-Dpbl4.log.file=' + str(log_path), '-cp', CP, *args], cwd=ROOT, env=env,
                                    stdin=subprocess.DEVNULL, stdout=log, stderr=log,
                                    creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0,
                                    start_new_session=os.name != 'nt')
@@ -202,7 +211,7 @@ def start(data, strategy, trace=True):
             backend(data, port)
         launch('proxy', ['com.example.proxy.Main', str(RUNTIME / 'proxy.properties')], data)
         wait_ready('http://127.0.0.1:8080/__proxy/health')
-        wait_ready('http://127.0.0.1:8080/api/products')
+        wait_ready('http://127.0.0.1:8080/api/store/products')
         deadline=time.monotonic()+25
         while True:
             with urllib.request.urlopen('http://127.0.0.1:8080/__proxy/metrics',timeout=2) as response:

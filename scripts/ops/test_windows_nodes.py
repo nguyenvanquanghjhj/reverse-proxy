@@ -3,6 +3,8 @@ import importlib.util
 import io
 import json
 import os
+import subprocess
+import sys
 from pathlib import Path
 import tempfile
 import unittest
@@ -14,6 +16,12 @@ PATH=Path(__file__).resolve().parents[2]/'deploy/lan/windows_nodes.py'
 spec=importlib.util.spec_from_file_location('windows_nodes',PATH);lan=importlib.util.module_from_spec(spec);spec.loader.exec_module(lan)
 
 class WindowsNodesTest(unittest.TestCase):
+    def test_help_uses_utf8_when_output_is_redirected(self):
+        env={**os.environ,'PYTHONIOENCODING':'cp1252'}
+        result=subprocess.run([sys.executable,'-B',str(PATH),'--help'],env=env,capture_output=True,timeout=15)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertIn('Thư mục cấu hình',result.stdout.decode('utf-8'))
+
     def test_backend_status_does_not_probe_other_backend_hosts(self):
         class Runtime:
             @staticmethod

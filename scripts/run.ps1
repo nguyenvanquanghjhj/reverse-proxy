@@ -10,7 +10,7 @@ $jdk = Get-Java21Tools
 $env:PATH = (Split-Path $jdk.Java) + ';' + $env:PATH
 $pg = Join-Path $root '.runtime/postgres/bin'
 $data = Join-Path $root '.shop/store-postgres'
-function Test-DemoPostgresListener {
+function Test-LocalPostgresListener {
     # pg_ctl status can report "not running" when a restricted token cannot query
     # the already running process. Probe PostgreSQL protocol before trying to spawn it.
     @'
@@ -74,7 +74,7 @@ try {
             if ($LASTEXITCODE -ne 0) { throw 'Database initialization failed.' }
         } finally { Remove-Item -LiteralPath $passwordFile -Force }
         $config = @(
-            'STORE_ENV=demonstration', 'STORE_ORIGIN=http://127.0.0.1:8080',
+            'STORE_ENV=development', 'STORE_ORIGIN=http://127.0.0.1:8080',
             'SHOP_DB_URL=jdbc:postgresql://127.0.0.1:55434/postgres', 'SHOP_DB_USER=pbl4_store',
             "SHOP_DB_PASSWORD=$dbPassword", ('SHOP_FILES_DIR=' + (Join-Path $root 'shared-files').Replace('\','/')),
             'SHOP_MAX_PDF_BYTES=262144', 'SHOP_DB_MAX_CONNECTIONS=8', 'STORE_ADMIN_EMAIL=admin@example.test'
@@ -87,14 +87,14 @@ try {
     }
     if (Test-Path (Join-Path $data 'PG_VERSION')) {
         & "$pg/pg_ctl.exe" -D $data status *> $null
-        if ($LASTEXITCODE -ne 0 -and -not (Test-DemoPostgresListener)) {
+        if ($LASTEXITCODE -ne 0 -and -not (Test-LocalPostgresListener)) {
             & "$pg/pg_ctl.exe" -D $data -l (Join-Path $root '.shop/postgres.log') -o '-h 127.0.0.1 -p 55434' -w start
             if ($LASTEXITCODE -ne 0) { throw 'Database startup failed.' }
         }
     }
     & (Join-Path $PSScriptRoot 'build.ps1')
     if ($firstRun) {
-        $env:STORE_ADMIN_PASSWORD = 'Demo-' + [Guid]::NewGuid().ToString('N').Substring(0,20)
+        $env:STORE_ADMIN_PASSWORD = 'Store-' + [Guid]::NewGuid().ToString('N').Substring(0,20)
         try {
             python scripts/store.py setup --seed --admin
             if ($LASTEXITCODE -ne 0) { throw 'Store setup failed. Run store.py setup --seed --admin to retry.' }

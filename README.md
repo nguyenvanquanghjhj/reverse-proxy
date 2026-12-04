@@ -1,140 +1,104 @@
 # PBL4 — Reverse Proxy & Load Balancer
 
-Java 21 reverse proxy với Round Robin, Least Connections và Adaptive. Ba backend
-chạy JVM riêng; PostgreSQL và shared storage cung cấp workload Mộc Store có
-transaction, idempotency, ảnh và PDF thật. Workload tổng hợp được tách khỏi cửa hàng.
+Reverse proxy HTTP bằng Java 21 với Round Robin, Least Connections và Adaptive.
+Ba backend dùng chung PostgreSQL và kho tệp. Mộc Store hỗ trợ tài khoản, sản phẩm,
+đặt hàng, ảnh/PDF; Dashboard và Workload Console dùng để quan sát và tạo tải HTTP.
 
-## Chạy trên Windows
+## Phần mềm cần thiết
 
-Cần **JDK 21** trên PATH và Python 3.12. Kiểm tra `java --version` trước khi chạy.
-Máy mới cần mạng ở lần tải JDBC/PostgreSQL đầu; dependency được pin checksum.
-Không cần Maven cho launcher PowerShell; Maven dùng cho build/CI thay thế.
+- Windows, JDK 21 và Python 3.12 trở lên.
+- Launcher tìm JDK qua `JAVA_HOME`, `PATH` hoặc `../tools/jdk21`.
+- Lần đầu cần Internet để tải JDBC/PostgreSQL portable.
+- Benchmark cần `python -m pip install psutil`; kiểm thử trình duyệt cần
+  `python -m pip install playwright` và Microsoft Edge.
+- Docker cần Engine và Compose V2; triển khai LAN cần ba máy Windows, PostgreSQL và SMB.
+
+## Khởi chạy
+
+Chạy các lệnh từ thư mục repository:
 
 ```powershell
-# From this checkout; changes only the current terminal environment.
-$env:JAVA_HOME = (Resolve-Path "../tools/jdk21/jdk-21.0.13.0.2+1").Path
-$env:PATH = "$env:JAVA_HOME/bin;$env:PATH"
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run.ps1 start
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run.ps1 status
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/run.ps1 stop
 ```
 
-Lần đầu, launcher chuẩn bị JDBC/PostgreSQL portable, tạo database riêng ở
-`127.0.0.1:55434`, migrate, seed và tạo mật khẩu admin ngẫu nhiên. Thông tin admin:
-`.shop/admin-access.txt`; cấu hình riêng: `.env.store`. Các lần sau giữ database,
-files và đơn hàng; `start` không migrate/seed/reset ngầm.
+Lần đầu launcher tạo PostgreSQL local ở `127.0.0.1:55434`, chạy migration, nạp danh
+mục mẫu và tạo quản trị viên. Đăng nhập xem tại `.shop/admin-access.txt`;
+cấu hình riêng ở `.env.store`. Các lần sau dùng lại dữ liệu hiện có.
 
-| Giao diện | URL |
+| Giao diện | Địa chỉ |
 |---|---|
 | Mộc Store | http://127.0.0.1:8080/shop |
-| Quản trị cửa hàng | http://127.0.0.1:8080/admin |
-| Dashboard / control plane | http://127.0.0.1:8080/__proxy/dashboard |
-| Thử tải HTTP (Workload Console) | http://127.0.0.1:8080/workload |
+| Quản trị | http://127.0.0.1:8080/admin |
+| Dashboard | http://127.0.0.1:8080/__proxy/dashboard |
+| Workload Console | http://127.0.0.1:8080/workload |
 
-Cửa hàng yêu cầu đăng nhập và đặt hàng tại trang chi tiết sản phẩm. `/shop`
-chuyển sang `/admin/shop` trong trình duyệt; `/admin` yêu cầu quyền quản trị.
+Kiểm tra phụ thuộc bằng `python scripts/store.py dependencies`.
+`store.py stop` chỉ dừng JVM; `run.ps1 stop` dừng thêm PostgreSQL local.
+Với database quản lý riêng, dùng `run.ps1 -Action start -EnvFile <private-env>`;
+chuẩn bị schema trước bằng `store.py --env-file <private-env> setup --seed --admin`.
+
+## Build và kiểm thử
+
+Dừng JVM ứng dụng trước khi build:
 
 ```powershell
-python scripts/store.py stop                  # dừng JVM, giữ PostgreSQL
-powershell -ExecutionPolicy Bypass -File scripts/test.ps1
-python scripts/store.py start --strategy ADAPTIVE
-python scripts/store.py dependencies
-python scripts/store.py drain --backend 9001
-python scripts/store.py resume --backend 9001
-python scripts/store.py audit
-powershell -ExecutionPolicy Bypass -File scripts/run.ps1 stop
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1
+python -B -m unittest discover -s scripts/ops -p "test_*.py" -v
+python -B scripts/test_http_load.py
+python -B scripts/testing/store_integration.py
 ```
 
-`run.ps1 stop` mặc định dừng cả cluster local do launcher quản lý, giữ mọi dữ liệu.
-Build từ chối thay classes khi còn JVM ứng dụng thuộc phiên đang chạy. Đừng build
-song song với acceptance/benchmark. Giữ `.shop`, `.runtime`, `shared-files` và
-`.env.store` ngoài Git; không dùng reset/clean để xử lý lỗi khởi chạy.
+Bài tích hợp dùng cluster PostgreSQL, cổng và dữ liệu QA riêng rồi thu hồi khi xong.
+Thêm `--browser --operations --streaming` để kiểm tra trình duyệt và các chế độ nâng cao;
+chúng cần `psutil`. Maven có thể chạy `mvn -B --no-transfer-progress -Pshop test` với JDK 21.
 
-Với DB được quản lý riêng: build trước, dùng
-`scripts/run.ps1 -Action start -EnvFile <private-env>` hoặc
-`python scripts/store.py --env-file <private-env> start`. Nhánh `-EnvFile` quản lý
-JVM, không khởi tạo/dừng database mặc định. Setup schema/seed/admin là lệnh riêng
-của `store.py`, chỉ chạy trên DB được chọn.
+## Benchmark
 
-## Source và entrypoints
+```powershell
+python -B scripts/benchmark/benchmark_runner.py
+$QaEnv = Read-Host 'Đường dẫn tệp cấu hình database QA riêng'
+python -B scripts/benchmark/store_runner.py --env-file "$QaEnv"
+```
 
-Xem [mục lục tài liệu chung](docs/README.md),
-[bản đồ code và luồng request](docs/architecture/CODEBASE_MAP.md) và [bản đồ script](docs/deployment/OPERATIONS_UPGRADE.md).
+Lệnh đầu đo tải mô phỏng qua proxy và ba JVM. Lệnh sau đo catalog, đặt hàng và PDF
+trong schema QA riêng. Chạy tuần tự, dùng cùng cấu hình khi so sánh thuật toán.
+Kết quả mặc định nằm trong `target/test-results/latest/` và
+`target/benchmark-results/latest/`; mỗi công cụ thay kết quả cũ của chính nó.
+Chỉ dùng `--out <thư-mục-mới>` khi muốn giữ riêng một lượt; đích đã tồn tại bị từ chối.
+Java ghi XML/log cố định tại `target/test-reports/`.
 
-| Thành phần | Vị trí / entrypoint | Trách nhiệm |
-|---|---|---|
-| Reverse proxy | `com.example.proxy.Main`, `com.example.proxy.*` | HTTP transport, routing, admission, health, metrics, dashboard |
-| Backend HTTP host | `com.example.backend.BackendApplicationServer` | Listener, health/control, worker/admission, dispatch ứng dụng |
-| Workload nghiên cứu | `WorkloadHandler`, `WorkloadConsole`, `/workload` | Synthetic HTTP/CPU/download, quan sát request |
-| Mộc Store | `com.example.store.*`, `src/main/resources/web/store` | Giao diện khách hàng và quản trị, phiên đăng nhập, sản phẩm, đơn hàng, ảnh/PDF |
-| Shared DB / compatibility API | `com.example.shop.*`, `LegacyShopApi` | JDBC/config/JSON, hợp đồng product/order/document lịch sử |
-| Khởi chạy | `scripts/store.py`, `scripts/run.ps1` | Setup rõ ràng, start/stop/status, bảo vệ process identity |
-| Runtime nội bộ | `scripts/app_runtime.py`, `scripts/prepare_runtime.py` | Theo dõi JVM, chuẩn bị dependency |
-| QA / nghiên cứu | `scripts/lab.py`, `verify.py`, `research.py`, `defense_live.py` | Schema/files riêng, traffic, raw evidence |
-| Vận hành / deployment | [scripts/ops](docs/deployment/OPERATIONS_UPGRADE.md), [deploy](docs/deployment/OPERATIONS_UPGRADE.md#docker-compose) | Backup/restore, health, drain, Docker, LAN |
+## Docker và LAN
 
-`DemoBackendServer`, `shop_demo.py`, `shop_prepare.py` và `/demo` là adapter tương
-thích cho runner đã lưu; không chứa implementation thứ hai. Các launcher dùng
-entrypoint trong bảng. `/products`, `/orders`, `/download` là workload tổng hợp;
-`/api/store/*` là Mộc Store. API `/api/products`, `/api/orders` và document cũ vẫn
-giữ cùng schema/migration/dữ liệu. `SHOP_ENABLED=true` bật API tương thích;
-`STORE_ENABLED=true` bật Mộc Store và sở hữu `/shop`. Khi chỉ bật API cũ, giao diện
-cũ trả `410 LEGACY_UI_RETIRED` với hướng dẫn chuyển sang Mộc Store.
+Docker dùng [compose.yaml](deploy/compose/compose.yaml). Tạo `.env` riêng từ
+[.env.example](deploy/compose/.env.example), điền mật khẩu và token ngẫu nhiên, rồi:
 
-Giá/tồn kho seed là dữ liệu mẫu, không phải báo giá thị trường. Đơn thử tổng hợp
-ở `/orders` không phải đơn PostgreSQL của Mộc Store. Ảnh/nguồn catalog và PDF mẫu
-giữ provenance hiện có; không mở rộng nghiệp vụ bán hàng.
+```powershell
+cd deploy/compose
+docker compose config --quiet
+docker compose up -d --build
+docker compose ps
+docker compose stop
+```
 
-## HTTP streaming và opt-in
+LAN: máy 1 chạy proxy, B1, PostgreSQL và SMB; máy 2 chạy B2; máy 3 chạy B3.
+Build rồi dùng `python deploy/lan/package.py --out <gói.zip-ngoài-repository>`;
+giải nén cùng gói trên ba máy. Chạy `python deploy/lan/windows_nodes.py --help`.
+Dùng `configure` với vai trò `MAIN`, `BACKEND2`, `BACKEND3`, ba IPv4 qua `--hosts`,
+JDBC qua `--db-url`, kho chung qua `--files` và thư mục cấu hình riêng qua `--directory`.
+Máy 2/3 dùng UNC SMB của máy 1. Nhập cùng tài khoản DB, origin và probe token;
+cho phép đúng IP qua firewall, PostgreSQL và quyền SMB. Chạy `preflight`, rồi
+`start` trên từng máy và `status` ở máy 1; `stop` dừng từng vai trò.
+Cửa hàng ở `http://<IP-máy-1>:8080/shop`; Dashboard chỉ trên máy 1 tại
+`http://127.0.0.1:9090/__proxy/dashboard`. Dừng hai backend từ xa trước máy 1.
 
-[HTTP streaming](docs/architecture/HTTP_STREAMING.md) tắt mặc định. Tuyến đọc
-`/api/pbl4/files/<name>` hỗ trợ GET/HEAD, ETag/304 và single HTTP Range, buffer 32 KiB,
-file tối đa 1 GiB. Không upload hoặc replay giao dịch. Public files root cấu hình
-riêng và không chứa link/junction.
+## Bảo vệ dữ liệu
 
-`proxy.streaming.enabled=false`, `proxy.connection-pool.enabled=false` và
-`proxy.qos.reserved.critical=0` giữ mặc định. JDBC pool local opt-in qua
-`SHOP_DB_POOL_ENABLED`; `.env.store` hiện có được bảo toàn. Chỉ bật trong môi trường
-riêng sau regression. Proxy không tự retry POST; khi mất response sau commit,
-kiểm tra lại cùng Idempotency-Key và body.
-
-## Quản trị tài liệu và PDF thử tải
-
-Thanh quản trị có nút thu gọn; màn hình nhỏ mở menu bằng drawer. Hình ảnh và tài liệu
-tách riêng trong `/admin/documents` và trang sửa sản phẩm. Dùng Lên trước/Xuống sau
-hoặc Làm đại diện để sắp xếp ảnh; đổi tên không đổi file ID/storage key. Giới hạn
-upload lấy từ `/api/store/policy`, mặc định ảnh 512 KiB và PDF 256 KiB.
-
-Workload Console có PDF lab mặc định tắt, tách khỏi tài liệu sản phẩm. Xem
-[cấu hình và nguồn PDF](docs/architecture/HTTP_STREAMING.md#pdf-lab-từ-nguồn-https) và
-[triển khai ba máy Windows](deploy/lan/README.md). Store assets không phát ETag;
-GET/HEAD asset tồn tại với `If-None-Match: *` trả 304. ETag/Range của tuyến
-streaming được kiểm riêng, không suy thành entity-tag validation cho Store assets.
-
-## Kiểm thử và dữ liệu phát sinh
-
-Lệnh build Java 21, Python regression, live QA và cách theo dõi CI nằm trong
-[quy trình kiểm thử](docs/testing/VALIDATION.md). TestSuite chạy mọi `*Test.java`
-và xuất XML; CI kiểm Linux/Windows, tools/config và Docker live.
-
-QA dùng env/cổng/output riêng ở `D:\PBL4\evidence\`; không stress database thật.
-[Báo cáo nghiệm thu](docs/reports/PBL4_FINAL_VALIDATION.md) ghi rõ số đo, fingerprint,
-giới hạn và kết quả CI theo từng snapshot. Không dùng kết quả lịch sử thay cho
-kiểm thử HEAD hiện tại.
-
-## Docker, backup và tài liệu
-
-Xem [deployment](docs/deployment/OPERATIONS_UPGRADE.md#docker-compose), [operations](docs/deployment/OPERATIONS_UPGRADE.md).
-Compose có PostgreSQL, ba backend, shared volume và proxy. Management port riêng
-thao tác bằng operator qua `docker exec` với token. Kiểm syntax bằng
-`docker compose -f deploy/compose/compose.yaml config --quiet` sau khi cung cấp env.
-Giữ volume dữ liệu; không prune volume khi dọn cache.
-
-Backup đồng bộ DB/files dùng `scripts/ops/consistent_bundle.py` sau khi dừng mọi
-writer. Tool kiểm hash và chỉ restore sang database/files root **mới**.
-
-- [Evidence hiện hành, lịch sử và fingerprint](docs/README.md#benchmark-và-nguồn-gốc-bằng-chứng)
-- [Cách tìm dữ liệu khi bảo vệ](docs/README.md#tìm-bằng-chứng-khi-bảo-vệ)
-
-Chỉ gọi phép đo nhiều máy là LAN khi có host thứ hai thật. Loopback, Docker bridge
-và Windows thiếu Engine được báo riêng. Bind/auth/TLS triển khai Internet cần
-cấu hình phù hợp; nghiệm thu không phải cam kết production.
+Giữ `.shop/store-postgres`, `shared-files` và `.env.store` khi cập nhật hoặc dọn build.
+Không commit mật khẩu, cấu hình riêng, database, ảnh/PDF tải lên hoặc kết quả QA.
+Sao lưu đồng bộ DB và tệp bằng `scripts/ops/consistent_bundle.py` sau khi dừng mọi
+writer; xem `--help`. Chỉ phục hồi vào database và thư mục tệp mới.
+Docker dùng named volume; `down -v` sẽ xóa dữ liệu. PostgreSQL và SMB là điểm lỗi đơn.
+HTTP thuần chỉ dùng trong LAN tin cậy; triển khai qua mạng không tin cậy cần HTTPS.

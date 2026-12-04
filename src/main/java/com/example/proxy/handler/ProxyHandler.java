@@ -112,7 +112,7 @@ public final class ProxyHandler implements HttpHandler, AutoCloseable {
             // Query/body/credentials and arbitrary path segments never enter logs.
             String path = exchange.getRequestURI().getPath();
             // Chỉ log path nằm trong danh sách cho phép; path khác bị che thành "/<redacted>" để tránh lộ dữ liệu nhạy cảm.
-            if (!Set.of("/", "/work", "/slow", "/compute", "/echo", "/workload", "/demo", "/products", "/orders",
+            if (!Set.of("/", "/work", "/slow", "/compute", "/echo", "/workload", "/products", "/orders",
                     "/download", "/__proxy/metrics", "/__proxy/health", "/__proxy/prometheus").contains(path == null ? "" : path)) path = "/<redacted>";
             log.info("event=request_completed request_id=" + id + " method=" + Json.quote(exchange.getRequestMethod())
                     + " path=" + Json.quote(path) + " backend=" + Json.quote(Optional.ofNullable(exchange.getResponseHeaders().getFirst("X-Proxy-Backend")).orElse(""))
@@ -246,7 +246,7 @@ public final class ProxyHandler implements HttpHandler, AutoCloseable {
                             &&(result.outcome==com.example.proxy.metrics.TrafficMetrics.Outcome.DATABASE_UNAVAILABLE||result.outcome==com.example.proxy.metrics.TrafficMetrics.Outcome.STORAGE_UNAVAILABLE);
                     if(dependency)lease.completeServiceFailure(elapsedMs(start));
                     else lease.completeHttp(elapsedMs(start), response.status());
-                // Response backend vượt giới hạn proxy (body/header/chunk): trả 502, không phạt sức khỏe backend.
+                // Response vượt giới hạn body/header/chunk của proxy: trả 502, không tăng lỗi circuit backend.
                 } catch (UpstreamTransport.BodyLimitException | UpstreamTransport.HeaderLimitException | UpstreamTransport.ChunkMetadataLimitException e) {
                     metrics.upstreamLimitRejected(e instanceof UpstreamTransport.ChunkMetadataLimitException);
                     log.warn("event=upstream_limit_rejected request_id=" + exchange.getResponseHeaders().getFirst("X-Request-Id")

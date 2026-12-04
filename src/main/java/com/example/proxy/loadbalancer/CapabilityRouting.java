@@ -1,9 +1,7 @@
 package com.example.proxy.loadbalancer;
 
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
-import java.util.regex.*;
 
 /** Route-specific backend eligibility, independent of liveness, global drain, and circuit state.
  * Input is the bounded /ready JSON emitted by StoreApplication, not client-provided data.
@@ -12,8 +10,6 @@ import java.util.regex.*;
 public final class CapabilityRouting {
     private static final Set<String> KNOWN = Set.of("static_files", "catalog", "order_create",
             "document_download", "document_upload", "file_read");
-    private static final Pattern OBJECT = Pattern.compile("\\\"capabilities\\\"\\s*:\\s*\\{([^{}]{0,4096})\\}");
-    private static final Pattern ENTRY = Pattern.compile("\\\"([a-z_]+)\\\"\\s*:\\s*\\\"([A-Z_]+)\\\"");
     private CapabilityRouting() { }
 
     public record Status(Map<String,String> values, long observedNanos) {

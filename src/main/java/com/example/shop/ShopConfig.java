@@ -12,11 +12,6 @@ public record ShopConfig(String dbUrl, String dbUser, String dbPassword, Path fi
             throw new IllegalArgumentException("SHOP_MAX_PDF_BYTES must be 1..786432; SHOP_DB_MAX_CONNECTIONS 1..32");
         if (dbPassword == null || adminToken == null) throw new IllegalArgumentException("Invalid shop configuration");
     }
-    public static boolean enabled() {
-        String value = System.getenv().getOrDefault("SHOP_ENABLED", "false");
-        if (!value.equalsIgnoreCase("true") && !value.equalsIgnoreCase("false")) throw new IllegalArgumentException("SHOP_ENABLED must be true or false");
-        return Boolean.parseBoolean(value);
-    }
     public static ShopConfig environment() {
         Map<String,String> e = System.getenv();
         Path directory=e.containsKey("SHOP_FILES_DIR") ? Path.of(e.get("SHOP_FILES_DIR")) : Path.of("shared-files").toAbsolutePath();

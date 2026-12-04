@@ -130,12 +130,12 @@ def restore(con, manifest_file, target, acknowledge):
     if acknowledge != "CREATE_NEW_DATABASE_ONLY":
         raise ValueError("Explicit --ack CREATE_NEW_DATABASE_ONLY is required")
     archive, meta = validated_archive(manifest_file, con)
-    # Check existence before creating; createdb itself also fails if the name already exists.
+    # CREATE DATABASE also fails atomically if another caller creates this name.
     rows = run_pg([tool("psql"), *pg_args(con, "postgres"), "--tuples-only", "--no-align",
                    "--command", "SELECT 1 FROM pg_database WHERE datname='" + target + "'"], con, capture=True)
     if rows.strip(): raise RuntimeError("Target DB already exists; no overwrite permitted")
-    run_pg([tool("createdb"), "--host", con["host"], "--port", con["port"],
-            "--username", con["user"], "--no-password", target], con, capture=True)
+    run_pg([tool("psql"), *pg_args(con, "postgres"), "--no-psqlrc", "--set", "ON_ERROR_STOP=1",
+            "--command", 'CREATE DATABASE "' + target + '"'], con, capture=True)
     try:
         run_pg([tool("pg_restore"), *pg_args(con, target), "--exit-on-error",
                 "--no-owner", "--no-privileges", str(archive)], con, capture=True)

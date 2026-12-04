@@ -84,7 +84,7 @@ public final class Database {
     }
     public void checkSchema() throws SQLException {
         with(c -> { try (var s=c.prepareStatement("SELECT version FROM shop_schema_version WHERE version=1"); var r=s.executeQuery()) {
-            if (!r.next()) throw new SQLException("Run ShopAdmin migrate before starting shop", "55000");
+            if (!r.next()) throw new SQLException("Run StoreAdmin migrate before starting the application", "55000");
         } return null; });
     }
 }
