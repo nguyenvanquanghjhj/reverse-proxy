@@ -54,6 +54,13 @@ public final class UpstreamPoolingAdversarialTest {
                 if (i == 0) afterFirst304 = accepted.get();
             }
             check(accepted.get()==afterFirst304+1,"304 socket must not be reused");
+            int afterFirstSurplus = -1;
+            for(int i=0;i<2;i++){
+                var response=t.exchange("127.0.0.1",port,"GET",URI.create("/surplus"),Map.of(),new byte[0]);
+                check(Arrays.equals(response.body(),"PBL4".getBytes(StandardCharsets.US_ASCII)),"declared body excludes surplus bytes");
+                if(i==0)afterFirstSurplus=accepted.get();
+            }
+            check(accepted.get()==afterFirstSurplus+1,"socket with surplus response bytes must not be reused");
             int afterFirstClose = -1;
             for(int i=0;i<2;i++){
                 var response=t.exchange("127.0.0.1",port,"GET",URI.create("/close"),Map.of(),new byte[0]);
@@ -86,6 +93,7 @@ public final class UpstreamPoolingAdversarialTest {
                     case "/head" -> "HTTP/1.1 200 OK\r\nContent-Length: 7\r\nConnection: keep-alive\r\n\r\n";
                     case "/nocontent" -> "HTTP/1.1 204 No Content\r\nConnection: keep-alive\r\n\r\n";
                     case "/notmodified" -> "HTTP/1.1 304 Not Modified\r\nConnection: keep-alive\r\n\r\n";
+                    case "/surplus" -> "HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: keep-alive\r\n\r\nPBL4unexpected";
                     default -> "HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nPBL4";
                 };
                 out.write(response.getBytes(StandardCharsets.US_ASCII));out.flush();

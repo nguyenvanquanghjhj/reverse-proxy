@@ -39,7 +39,7 @@ def api(base: str, path: str, *, method='GET', headers=None, body=None, timeout=
 def metrics(base: str):
     code, data, _ = api(base, '/__proxy/metrics')
     if code != 200:
-        raise RuntimeError(f'Proxy metrics HTTP {code}; start the demo before running this script')
+        raise RuntimeError(f'Proxy metrics HTTP {code}; start the proxy before running this script')
     doc = json.loads(data)
     if doc.get('strategy') not in ORDER or not isinstance(doc.get('backends'), list):
         raise RuntimeError('Unexpected metrics schema')

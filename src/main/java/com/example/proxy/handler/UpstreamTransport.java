@@ -66,8 +66,11 @@ public final class UpstreamTransport implements AutoCloseable {
         var q=idleSockets.get(endpoint);
         while(q!=null&&!q.isEmpty()) {
             var entry=q.removeLast();
+            boolean pendingData;
+            try { pendingData=entry.socket().getInputStream().available()>0; }
+            catch(IOException unusable) { pendingData=true; }
             if (System.nanoTime()-entry.sinceNanos() >= idleTtlNanos || (entry.socket().isClosed() || !entry.socket().isConnected()
-                    || entry.socket().isInputShutdown() || entry.socket().isOutputShutdown())) {
+                    || entry.socket().isInputShutdown() || entry.socket().isOutputShutdown()) || pendingData) {
                 closeQuietly(entry.socket());poolDiscards++;continue;
             }
             poolHits++;return entry.socket();
@@ -184,9 +187,11 @@ public final class UpstreamTransport implements AutoCloseable {
                         return n;
                     }
                 };
-                ParsedResponse parsed = readResponseFramed(new BufferedInputStream(counted), method);
+                var responseInput = new BufferedInputStream(counted);
+                ParsedResponse parsed = readResponseFramed(responseInput, method);
                 success = true;
-                reusable=tryPool && parsed.reusable();
+                // No pipelining is issued: bytes beyond this response cannot belong to a future request.
+                reusable=tryPool && parsed.reusable() && responseInput.available()==0;
                 return parsed.response();
             } catch (IOException failure) {
                 if (System.nanoTime() >= expires && !(failure instanceof SocketTimeoutException)) {
@@ -353,7 +358,7 @@ public final class UpstreamTransport implements AutoCloseable {
         void header() throws HeaderLimitException { if (--headers < 0) throw new HeaderLimitException("Too many upstream headers"); }
         void consume() throws HeaderLimitException { if (--remaining < 0) throw new HeaderLimitException("Upstream headers exceed limit"); }
     }
-    /** Một ngân sách cho toàn bộ size/extension, terminator và trailer của response. */
+    /** Giới hạn tổng số byte của size/extension, terminator và trailer trong một response. */
     private static final class ChunkMetadataInput extends InputStream {
         private final InputStream source;
         private int remaining;

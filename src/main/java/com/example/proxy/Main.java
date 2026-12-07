@@ -9,7 +9,7 @@ import com.example.proxy.util.AppLogger;
  * Điểm khởi động chương trình Reverse Proxy.
  *
  * Cách chạy:
- *   java -cp target/classes com.example.proxy.Main config/application.properties
+ *   java -jar target/reverse-proxy.jar config/application.properties
  *
  * Nếu không truyền tham số, mặc định dùng config/application.properties
  */

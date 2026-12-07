@@ -11,7 +11,7 @@ public final class OperatorAuth {
     private OperatorAuth() { }
     public static boolean authorized(HttpExchange exchange) {
         String configured=System.getenv("PBL4_CONTROL_TOKEN");
-        if (configured == null || configured.isBlank()) return true; // local legacy workflow
+        if (configured == null || configured.isBlank()) return true; // Token is optional for direct local operators.
         if (configured.length() < 32) return false; // refuse weak configured secrets
         String provided=exchange.getRequestHeaders().getFirst("X-PBL4-Control-Token");
         if (provided==null) return false;
