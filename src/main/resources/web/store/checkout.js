@@ -13,7 +13,7 @@ export async function submit(body){
   if(intent?.state==='UNKNOWN')body=intent.body;
   const wasUnknown=intent?.state==='UNKNOWN';
   const same=intent&&JSON.stringify(intent.body)===JSON.stringify(body);
-  const next={key:same?intent.key:crypto.randomUUID().replaceAll('-',''),body:structuredClone(body),state:'SUBMITTING'};
+  const next={key:same?intent.key:(typeof crypto?.randomUUID==='function'?crypto.randomUUID().replaceAll('-',''):secret().slice(0,32)),body:structuredClone(body),state:'SUBMITTING'};
   persist(next);
   let order;
   try{order=await api('/orders',{method:'POST',body:next.body,headers:{'Idempotency-Key':next.key}});if(!validOrder(order,next.body))throw new ApiError(0,'INVALID_ORDER','Kết quả đơn chưa đầy đủ.');
