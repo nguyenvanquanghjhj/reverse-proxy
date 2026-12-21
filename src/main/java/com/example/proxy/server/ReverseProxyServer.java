@@ -84,9 +84,10 @@ public final class ReverseProxyServer implements AutoCloseable {
             String path = exchange.getRequestURI().getPath();
             boolean workloadMetrics = path.equals("/__proxy/workload-metrics");
             var remoteAddress = exchange.getRemoteAddress().getAddress();
-            boolean localProxyHost = isLocalProxyPeer(remoteAddress, config.getBindHost());
             boolean pdfLabEndpoint = path.equals("/__proxy/pdf-lab");
-            if (!remoteAddress.isLoopbackAddress() && !workloadMetrics && !(pdfLabEndpoint && localProxyHost)) {
+            boolean pdfLabPeer = pdfLabEndpoint
+                    && isPdfLabPeer(remoteAddress, config.getBindHost(), config.getBackendServers());
+            if (!remoteAddress.isLoopbackAddress() && !workloadMetrics && !pdfLabPeer) {
                 ProxyHandler.sendError(exchange, 403, "Monitoring is loopback-only"); return;
             }
             if(pdfLabEndpoint){
@@ -181,8 +182,12 @@ public final class ReverseProxyServer implements AutoCloseable {
             } else { exchange.sendResponseHeaders(status, bytes.length); exchange.getResponseBody().write(bytes); }
         }
     }
-    static boolean isLocalProxyPeer(java.net.InetAddress remoteAddress, String bindHost) {
-        return remoteAddress.isLoopbackAddress() || remoteAddress.getHostAddress().equalsIgnoreCase(bindHost);
+    static boolean isPdfLabPeer(java.net.InetAddress remoteAddress, String bindHost,
+                                java.util.List<com.example.proxy.backend.BackendServer> backends) {
+        if (remoteAddress.isLoopbackAddress()) return true;
+        String peer = remoteAddress.getHostAddress();
+        return peer.equalsIgnoreCase(bindHost)
+                || backends.stream().anyMatch(backend -> peer.equalsIgnoreCase(backend.getHost()));
     }
     public ProxyHandler.Diagnostics diagnostics() { return handler.diagnostics(); }
     public int getDataIngressTasks() { return executor.activeTasks(); }

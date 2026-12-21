@@ -17,7 +17,7 @@ PdfSha256.k=new Uint32Array([0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c
   const panel=document.querySelector('#pdf-lab');if(!panel)return;
   const $=id=>document.getElementById(id);let status,running=false,polling;
   async function refresh() {
-    try {const response=await fetch('/__proxy/pdf-lab',{cache:'no-store',signal:AbortSignal.timeout(4000)});if(!response.ok)throw new Error('Chỉ dùng tại máy Proxy, qua cổng dữ liệu.');status=await response.json();
+    try {const response=await fetch('/__proxy/pdf-lab',{cache:'no-store',signal:AbortSignal.timeout(4000)});if(!response.ok)throw new Error('Chỉ dùng từ các máy đã cấu hình trong cụm.');status=await response.json();
       $('pdf-source').replaceChildren(new Option(status.name,status.source_id));$('pdf-provenance').textContent='Nguồn: '+status.source+' · Giấy phép: '+status.license;
       const r=status.receipt;$('pdf-state').textContent=!status.enabled?'Đang tắt. Chỉ bật PDF lab và streaming trong môi trường thử nghiệm riêng.':r.state==='READY'?`Đã nhập ${r.size_bytes.toLocaleString('vi-VN')} byte trong ${r.import_ms.toFixed(1)} ms. Thời gian nhập từ Internet được tách khỏi các lượt tải bên dưới.`:r.state==='FAILED'?r.error:r.state==='IMPORTING'?'Đang nhập PDF từ nguồn HTTPS…':'Chưa nhập tài liệu.';
       $('pdf-import').disabled=!status.enabled||status.busy||running;$('pdf-test').disabled=!status.enabled||r.state!=='READY'||running;

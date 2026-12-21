@@ -104,8 +104,9 @@ Backend 1 dùng cùng đường dẫn local, Backend 2/3 đặt
 Với cấu hình đã tồn tại, cập nhật `node.env` trên từng máy và
 `proxy.streaming.enabled=true`, `proxy.pdf.bulkhead.max.inflight=8` trong
 `proxy.properties` của MAIN, rồi build/restart các node cần thay đổi. Mở Workload
-trên chính máy Proxy; thao tác tải vẫn được cân bằng tới các Backend. Endpoint
-điều khiển PDF Lab không mở cho máy khách LAN khác.
+từ một trong ba máy có IP được khai báo trong `backend.servers`; máy LAN khác
+không được truy cập endpoint PDF Lab. Thao tác tải vẫn được cân bằng tới các
+Backend.
 
 ## Bảo vệ dữ liệu
 
