@@ -188,7 +188,7 @@ header{min-height:76px;display:flex;align-items:center;justify-content:space-bet
     statsRefreshInProgress = true;
     let incomplete = false;
     try {
-      const response = await fetch('/__proxy/metrics',{cache:'no-store',signal:AbortSignal.timeout(2500)});
+      const response = await fetch('/__proxy/workload-metrics',{cache:'no-store',signal:AbortSignal.timeout(2500)});
       if (!response.ok) throw new Error('HTTP ' + response.status);
       const snapshot = await response.json(); if (!Array.isArray(snapshot.backends)) throw new Error('Dữ liệu máy chủ không hợp lệ');
       const runtimeByPort = new Map((snapshot.backendRuntime || []).map(backend => [String(backend.port),backend]));

@@ -95,6 +95,16 @@ public final class LifecycleTest {
                 var response = f.client.send(HttpRequest.newBuilder(URI.create("http://" + remote.get().getHostAddress() + ":" + f.proxy.getPort() + "/__proxy/metrics"))
                         .header("X-Forwarded-For", "127.0.0.1").timeout(Duration.ofSeconds(3)).build(), HttpResponse.BodyHandlers.ofString());
                 check(response.statusCode() == 403, "remote management blocked despite spoofed forwarding header"); f.clean();
+                var workloadMetrics = f.client.send(HttpRequest.newBuilder(URI.create("http://" + remote.get().getHostAddress() + ":" + f.proxy.getPort() + "/__proxy/workload-metrics"))
+                        .header("X-Forwarded-For", "127.0.0.1").timeout(Duration.ofSeconds(3)).build(), HttpResponse.BodyHandlers.ofString());
+                check(workloadMetrics.statusCode() == 200
+                        && workloadMetrics.body().contains("\"strategy\":")
+                        && workloadMetrics.body().contains("\"backendRuntime\"")
+                        && workloadMetrics.body().contains("\"backendPid\"")
+                        && !workloadMetrics.body().contains("\"host\":")
+                        && !workloadMetrics.body().contains("\"traffic\":"),
+                        "remote workload view exposes only the required read-only backend fields");
+                f.clean();
             } else System.out.println("SKIP remote interface: no non-loopback IPv4 available");
         }
     }

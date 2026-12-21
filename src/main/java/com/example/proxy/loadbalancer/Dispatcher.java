@@ -188,6 +188,43 @@ public final class Dispatcher {
             return json.append(']').toString();
         } finally { lock.unlock(); }
     }
+    public String workloadMetricsJson() {
+        lock.lock();
+        try {
+            var observed = snapshots();
+            StringBuilder json = new StringBuilder("{\"strategy\":").append(Json.quote(algorithm.getName()))
+                    .append(",\"backends\":[");
+            boolean first = true;
+            for (var s : observed) {
+                if (!first) json.append(',');
+                first = false;
+                json.append("{\"port\":").append(s.backend().port())
+                    .append(",\"state\":").append(Json.quote(s.state()))
+                    .append(",\"alive\":").append(s.alive())
+                    .append(",\"draining\":").append(s.draining())
+                    .append(",\"inFlight\":").append(s.inFlight())
+                    .append(",\"completed\":").append(s.completed())
+                    .append(",\"remoteActiveRequests\":").append(s.remoteActiveRequests())
+                    .append(",\"remoteQueuedRequests\":").append(s.remoteQueuedRequests())
+                    .append(",\"capacity\":").append(s.backend().capacity()).append('}');
+            }
+            json.append("],\"backendRuntime\":[");
+            first = true;
+            for (var s : observed) {
+                if (!first) json.append(',');
+                first = false;
+                var runtime = s.runtimeInfo();
+                json.append("{\"port\":").append(s.backend().port())
+                    .append(",\"backendPid\":").append(runtime.available() ? Long.toString(runtime.processId()) : "null")
+                    .append(",\"backendCapacity\":").append(runtime.available() ? Integer.toString(runtime.capacity()) : "null")
+                    .append(",\"configuredDelayMs\":").append(runtime.available() ? Integer.toString(runtime.delayMs()) : "null")
+                    .append(",\"backendReceivedRequests\":").append(runtime.available() ? Long.toString(runtime.receivedRequests()) : "null")
+                    .append(",\"heapUsedBytes\":").append(runtime.available() ? Long.toString(runtime.heapUsedBytes()) : "null")
+                    .append('}');
+            }
+            return json.append("]}").toString();
+        } finally { lock.unlock(); }
+    }
     public Probe beginProbe(BackendServer backend) {
         lock.lock();
         try {

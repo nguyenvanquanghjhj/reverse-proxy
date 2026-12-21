@@ -81,10 +81,11 @@ public final class ReverseProxyServer implements AutoCloseable {
     }
     private void monitor(HttpExchange exchange) throws IOException {
         try (exchange) {
-            if (!exchange.getRemoteAddress().getAddress().isLoopbackAddress()) {
+            String path = exchange.getRequestURI().getPath();
+            boolean workloadMetrics = path.equals("/__proxy/workload-metrics");
+            if (!exchange.getRemoteAddress().getAddress().isLoopbackAddress() && !workloadMetrics) {
                 ProxyHandler.sendError(exchange, 403, "Monitoring is loopback-only"); return;
             }
-            String path = exchange.getRequestURI().getPath();
             if(path.equals("/__proxy/pdf-lab")){
                 if(exchange.getRequestHeaders().containsKey("X-Forwarded-For")){ProxyHandler.sendError(exchange,403,"Direct local access required");return;}
                 boolean importAction=exchange.getRequestMethod().equals("POST");
@@ -153,6 +154,8 @@ public final class ReverseProxyServer implements AutoCloseable {
                             + ",\"data_ingress_tasks\":" + getDataIngressTasks()
                             + ",\"management_ingress_tasks\":" + getManagementIngressTasks()
                             + ",\"telemetry_probe_failures\":" + healthChecker.telemetryFailures() + "}";
+                } else if (workloadMetrics) {
+                    body = dispatcher.workloadMetricsJson();
                 } else if (path.equals("/__proxy/decision")) {
                     body = dispatcher.decisionJson();
                 } else if (path.equals("/__proxy/prometheus")) {
