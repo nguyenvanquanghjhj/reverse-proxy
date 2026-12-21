@@ -83,10 +83,13 @@ public final class ReverseProxyServer implements AutoCloseable {
         try (exchange) {
             String path = exchange.getRequestURI().getPath();
             boolean workloadMetrics = path.equals("/__proxy/workload-metrics");
-            if (!exchange.getRemoteAddress().getAddress().isLoopbackAddress() && !workloadMetrics) {
+            var remoteAddress = exchange.getRemoteAddress().getAddress();
+            boolean localProxyHost = isLocalProxyPeer(remoteAddress, config.getBindHost());
+            boolean pdfLabEndpoint = path.equals("/__proxy/pdf-lab");
+            if (!remoteAddress.isLoopbackAddress() && !workloadMetrics && !(pdfLabEndpoint && localProxyHost)) {
                 ProxyHandler.sendError(exchange, 403, "Monitoring is loopback-only"); return;
             }
-            if(path.equals("/__proxy/pdf-lab")){
+            if(pdfLabEndpoint){
                 if(exchange.getRequestHeaders().containsKey("X-Forwarded-For")){ProxyHandler.sendError(exchange,403,"Direct local access required");return;}
                 boolean importAction=exchange.getRequestMethod().equals("POST");
                 if(!importAction&&!exchange.getRequestMethod().equals("GET")){ProxyHandler.sendError(exchange,405,"GET or POST required");return;}
@@ -177,6 +180,9 @@ public final class ReverseProxyServer implements AutoCloseable {
                 exchange.sendResponseHeaders(status, -1);
             } else { exchange.sendResponseHeaders(status, bytes.length); exchange.getResponseBody().write(bytes); }
         }
+    }
+    static boolean isLocalProxyPeer(java.net.InetAddress remoteAddress, String bindHost) {
+        return remoteAddress.isLoopbackAddress() || remoteAddress.getHostAddress().equalsIgnoreCase(bindHost);
     }
     public ProxyHandler.Diagnostics diagnostics() { return handler.diagnostics(); }
     public int getDataIngressTasks() { return executor.activeTasks(); }

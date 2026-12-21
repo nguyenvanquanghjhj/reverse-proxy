@@ -94,6 +94,19 @@ cho phép đúng IP qua firewall, PostgreSQL và quyền SMB. Chạy `preflight`
 Cửa hàng ở `http://<IP-máy-1>:8080/shop`; Dashboard chỉ trên máy 1 tại
 `http://127.0.0.1:9090/__proxy/dashboard`. Dừng hai backend từ xa trước máy 1.
 
+PDF Lab là tùy chọn riêng, mặc định tắt. Muốn thử streaming trên LAN, tạo kho QA
+riêng (ví dụ `D:\PBL4\lan-pdf-qa`) và share chỉ đọc cho Backend 2/3; không đặt
+kho này trong hoặc dùng chung `SHOP_FILES_DIR`. MAIN đặt
+`PBL4_LARGE_FILES_ROOT` trỏ tới thư mục local và `PBL4_PDF_LAB_ENABLED=true`;
+Backend 1 dùng cùng đường dẫn local, Backend 2/3 đặt
+`PBL4_LARGE_FILES_ROOT=\\<IP-máy-1>\<tên-share-QA>`. Khi cấu hình MAIN mới,
+`windows_nodes.py` tự bật streaming và bulkhead giới hạn khi PDF Lab được opt-in.
+Với cấu hình đã tồn tại, cập nhật `node.env` trên từng máy và
+`proxy.streaming.enabled=true`, `proxy.pdf.bulkhead.max.inflight=8` trong
+`proxy.properties` của MAIN, rồi build/restart các node cần thay đổi. Mở Workload
+trên chính máy Proxy; thao tác tải vẫn được cân bằng tới các Backend. Endpoint
+điều khiển PDF Lab không mở cho máy khách LAN khác.
+
 ## Bảo vệ dữ liệu
 
 Giữ `.shop/store-postgres`, `shared-files` và `.env.store` khi cập nhật hoặc dọn build.

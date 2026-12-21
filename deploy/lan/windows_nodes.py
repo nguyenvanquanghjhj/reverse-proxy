@@ -42,6 +42,7 @@ def directory(raw):
 def read_env(path):
     allowed = {'SHOP_DB_URL', 'SHOP_DB_USER', 'SHOP_DB_PASSWORD', 'SHOP_FILES_DIR', 'SHOP_MAX_PDF_BYTES',
                'SHOP_DB_MAX_CONNECTIONS', 'SHOP_DB_POOL_ENABLED', 'PBL4_PROBE_TOKEN', 'PBL4_CONTROL_TOKEN',
+               'PBL4_LARGE_FILES_ROOT', 'PBL4_PDF_LAB_ENABLED',
                'STORE_ORIGIN', 'STORE_ENV', 'STORE_ADMIN_EMAIL', 'STORE_ENABLED'}
     result = {}
     for line in path.read_text(encoding='utf-8-sig').splitlines():
@@ -70,6 +71,13 @@ def configure(args):
     if (out / 'node.json').exists() or (out / 'node.env').exists():
         raise ValueError('Cấu hình đã tồn tại. Chọn thư mục mới; không ghi đè.')
     env = read_env(args.env_file) if args.env_file else {}
+    pdf_lab = env.get('PBL4_PDF_LAB_ENABLED', 'false')
+    if pdf_lab not in {'true', 'false'}:
+        raise ValueError('PBL4_PDF_LAB_ENABLED must be true or false.')
+    if pdf_lab == 'true' and args.role != 'MAIN':
+        raise ValueError('PDF Lab is enabled on MAIN only; backends only need PBL4_LARGE_FILES_ROOT.')
+    if pdf_lab == 'true' and not env.get('PBL4_LARGE_FILES_ROOT'):
+        raise ValueError('PDF Lab requires a separate PBL4_LARGE_FILES_ROOT.')
     env['SHOP_DB_URL'] = args.db_url or env.get('SHOP_DB_URL') or input('JDBC URL database QA trên máy 1: ').strip()
     from urllib.parse import urlparse
     db = urlparse(env['SHOP_DB_URL'].removeprefix('jdbc:'))
@@ -111,6 +119,8 @@ def configure(args):
                         f'{hosts[0]}:9001', f'{hosts[1]}:9002', f'{hosts[2]}:9003', '--output', str(out/'proxy.properties')], check=True, capture_output=True)
         with (out/'proxy.properties').open('a', encoding='utf-8') as stream:
             stream.write('\nproxy.management.enabled=true\nproxy.management.port=9090\n')
+            if pdf_lab == 'true':
+                stream.write('proxy.streaming.enabled=true\nproxy.pdf.bulkhead.max.inflight=8\n')
     config = {'role':args.role, 'hosts':hosts, 'storage_id':storage_id, 'pg_data':str(args.pg_data.resolve()) if args.pg_data else None,
               'strategy':'ADAPTIVE', 'scope':'Windows LAN configuration'}
     (out/'node.json').write_text(json.dumps(config, indent=2), encoding='utf-8')
